@@ -152,11 +152,22 @@ impl Fight {
     }
 
     /// Whether the round in progress just ended, and how.
-    fn round_end(&self, health: [i64; 2], timer: Option<i64>, markers: Option<[i64; 2]>) -> Option<(Option<Side>, RoundEnd, [i64; 2])> {
+    fn round_end(
+        &self,
+        health: [i64; 2],
+        timer: Option<i64>,
+        markers: Option<[i64; 2]>,
+    ) -> Option<(Option<Side>, RoundEnd, [i64; 2])> {
         let round = self.round.as_ref()?;
         let ko = health.iter().any(|&h| h <= 0);
         let time_out = timer == Some(0);
-        let by = if ko { RoundEnd::Ko } else if time_out { RoundEnd::Time } else { RoundEnd::Unknown };
+        let by = if ko {
+            RoundEnd::Ko
+        } else if time_out {
+            RoundEnd::Time
+        } else {
+            RoundEnd::Unknown
+        };
         let played = |s: [i64; 2]| s[0] + s[1];
 
         // A round marker lit up: it says who won.
@@ -258,7 +269,8 @@ impl Game for Fighting {
             fight.score = m;
         }
         fight.rounds_played += 1;
-        fight.round = Some(Round { number: fight.rounds_played, started_at: t, lowest: health, combo: [(0, f64::MIN); 2] });
+        fight.round =
+            Some(Round { number: fight.rounds_played, started_at: t, lowest: health, combo: [(0, f64::MIN); 2] });
         events.push(Event::RoundStarted { round: fight.rounds_played });
         events
     }
@@ -303,7 +315,9 @@ mod tests {
         let mut toml = String::new();
         for side in ["p1", "p2"] {
             for i in 1..=n {
-                toml += &format!("[[field]]\nid = \"{side}_round_{i}\"\nkind = \"flag\"\nrect = [0, 8, 2, 2]\ncolors = [[1, 2, 3]]\n");
+                toml += &format!(
+                    "[[field]]\nid = \"{side}_round_{i}\"\nkind = \"flag\"\nrect = [0, 8, 2, 2]\ncolors = [[1, 2, 3]]\n"
+                );
             }
         }
         toml
@@ -391,7 +405,10 @@ mod tests {
         assert_eq!(
             events[..2],
             [
-                Event::MatchStarted { game: "fighter".into(), characters: Some([Some("Ryu".into()), Some("Ken".into())]) },
+                Event::MatchStarted {
+                    game: "fighter".into(),
+                    characters: Some([Some("Ryu".into()), Some("Ken".into())])
+                },
                 Event::RoundStarted { round: 1 }
             ]
         );

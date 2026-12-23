@@ -40,11 +40,8 @@ impl Ocr {
     /// was trained on (reading the whole crop drops digits) and is much
     /// faster than running the text detector, which `detect` does instead.
     pub fn read(&self, image: &GrayImage, numbers_only: bool, detect: bool) -> Result<String> {
-        let engine = if numbers_only {
-            &self.numbers
-        } else {
-            self.text.as_ref().context("the text reader was not loaded")?
-        };
+        let engine =
+            if numbers_only { &self.numbers } else { self.text.as_ref().context("the text reader was not loaded")? };
         let source = ImageSource::from_bytes(image.as_raw(), image.dimensions())
             .map_err(|e| anyhow!("unusable image: {e:?}"))?;
         let input = engine.prepare_input(source)?;
@@ -65,12 +62,8 @@ impl Ocr {
             );
             vec![vec![RotatedRect::from_rect(line)]]
         };
-        let text: Vec<String> = engine
-            .recognize_text(&input, &lines)?
-            .into_iter()
-            .flatten()
-            .map(|line| line.to_string())
-            .collect();
+        let text: Vec<String> =
+            engine.recognize_text(&input, &lines)?.into_iter().flatten().map(|line| line.to_string()).collect();
         Ok(text.join(" ").trim().to_string())
     }
 }

@@ -84,9 +84,10 @@ impl IconSet {
         let tw = ((region.0 as f32 * s).round() as u32).max(4);
         let th = ((region.1 as f32 * s).round() as u32).max(4);
         let references = &self.references;
-        let prepared = self.prepared.entry((tw, th)).or_insert_with(|| {
-            references.iter().map(|(_, img)| normalised(&shrink(img, tw, th))).collect()
-        });
+        let prepared = self
+            .prepared
+            .entry((tw, th))
+            .or_insert_with(|| references.iter().map(|(_, img)| normalised(&shrink(img, tw, th))).collect());
 
         let area = shrink(area, tw + 2 * SLACK, th + 2 * SLACK);
         let mut scores: Vec<f32> = vec![f32::MIN; prepared.len()];
@@ -158,13 +159,10 @@ mod tests {
         };
         let color = |next: &mut dyn FnMut(u32) -> u32| Rgba([next(256) as u8, next(256) as u8, next(256) as u8, 255]);
         let background = color(&mut next);
-        let blobs: Vec<(i32, i32, i32, Rgba<u8>)> = (0..4)
-            .map(|_| (next(48) as i32, next(48) as i32, 6 + next(14) as i32, color(&mut next)))
-            .collect();
+        let blobs: Vec<(i32, i32, i32, Rgba<u8>)> =
+            (0..4).map(|_| (next(48) as i32, next(48) as i32, 6 + next(14) as i32, color(&mut next))).collect();
         RgbaImage::from_fn(48, 48, |x, y| {
-            let hit = blobs.iter().rev().find(|(cx, cy, r, _)| {
-                (x as i32 - cx).pow(2) + (y as i32 - cy).pow(2) < r * r
-            });
+            let hit = blobs.iter().rev().find(|(cx, cy, r, _)| (x as i32 - cx).pow(2) + (y as i32 - cy).pow(2) < r * r);
             hit.map_or(background, |b| b.3)
         })
     }

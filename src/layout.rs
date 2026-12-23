@@ -117,7 +117,10 @@ mod tests {
         let layout = Layout::new(1, &[[0, 0, 1280, 720], [1280, 0, 640, 360], [1800, 1000, 500, 500]]).unwrap();
         assert_eq!(layout.count(), 3);
         // The last one is clipped to the screen.
-        assert_eq!(layout.views((1920, 1080), WIDE), [r(0, 0, 1280, 720), r(1280, 0, 640, 360), r(1800, 1000, 120, 80)]);
+        assert_eq!(
+            layout.views((1920, 1080), WIDE),
+            [r(0, 0, 1280, 720), r(1280, 0, 640, 360), r(1800, 1000, 120, 80)]
+        );
         assert!(Layout::new(3, &[]).is_err());
         assert!(Layout::new(1, &[[0, 0, 0, 10]]).is_err());
         assert_eq!(parse_view("10, 20,640,360"), Ok([10, 20, 640, 360]));

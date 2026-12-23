@@ -171,10 +171,7 @@ impl Screen {
             Some(i) => i,
             None => monitors.iter().position(|m| m.is_primary().unwrap_or(false)).unwrap_or(0),
         };
-        monitors
-            .into_iter()
-            .nth(index)
-            .with_context(|| format!("no monitor {index}; see `hud-stats monitors`"))
+        monitors.into_iter().nth(index).with_context(|| format!("no monitor {index}; see `hud-stats monitors`"))
     }
 }
 
@@ -198,7 +195,10 @@ impl Pipeline {
         let reader = setup.reader()?;
         let layout = setup.layout()?;
         let lanes = (0..layout.count())
-            .map(|_| Lane { hud: Stabilizer::new(reader.profile.stable_frames), game: games::for_profile(&reader.profile) })
+            .map(|_| Lane {
+                hud: Stabilizer::new(reader.profile.stable_frames),
+                game: games::for_profile(&reader.profile),
+            })
             .collect();
         Ok(Self { layout, lanes, out: Output::new(log)?, verbose: setup.verbose, reader })
     }

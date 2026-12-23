@@ -107,7 +107,9 @@ impl HudReader {
                 gate.is_some_and(Value::allows)
             });
             match (allowed, rect) {
-                (false, _) => read.detail = format!("not read: '{}' is not showing", field.when.as_deref().unwrap_or("")),
+                (false, _) => {
+                    read.detail = format!("not read: '{}' is not showing", field.when.as_deref().unwrap_or(""))
+                }
                 (true, None) => read.detail = "off screen".to_string(),
                 (true, Some(rect)) => {
                     let icons = self.icons.get_mut(&field.id);
@@ -190,11 +192,8 @@ fn rgb([r, g, b]: [u8; 3]) -> String {
 pub fn parse_value(field: &Field, raw: &str) -> Option<Value> {
     match field.kind {
         FieldKind::Integer => {
-            let digits: String = raw
-                .chars()
-                .skip_while(|c| !c.is_ascii_digit())
-                .take_while(|c| c.is_ascii_digit())
-                .collect();
+            let digits: String =
+                raw.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
             let n: i64 = digits.parse().ok()?;
             match field.range {
                 Some([lo, hi]) if n < lo || n > hi => None,
@@ -213,7 +212,8 @@ pub fn parse_value(field: &Field, raw: &str) -> Option<Value> {
 /// The choice closest to `raw`, ignoring case, spaces and punctuation, if at
 /// most a third of its letters differ.
 fn closest<'a>(raw: &str, choices: &'a [String]) -> Option<&'a String> {
-    let key = |s: &str| -> Vec<char> { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let key =
+        |s: &str| -> Vec<char> { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
     let got = key(raw);
     if got.is_empty() {
         return None;
@@ -249,7 +249,8 @@ mod tests {
     use super::*;
 
     fn field(toml: &str) -> Field {
-        let profile = Profile::parse(&format!("game = \"x\"\n[[field]]\nid = \"f\"\nrect = [0, 0, 1, 1]\n{toml}")).unwrap();
+        let profile =
+            Profile::parse(&format!("game = \"x\"\n[[field]]\nid = \"f\"\nrect = [0, 0, 1, 1]\n{toml}")).unwrap();
         profile.fields[0].clone()
     }
 
@@ -277,7 +278,8 @@ mod tests {
 
     #[test]
     fn snaps_text_to_the_closest_choice() {
-        let names = field("kind = \"text\"\nchoices = [\"Ryu\", \"Ken\", \"Chun-Li\", \"Dee Jay\", \"M. Bison\", \"JP\"]");
+        let names =
+            field("kind = \"text\"\nchoices = [\"Ryu\", \"Ken\", \"Chun-Li\", \"Dee Jay\", \"M. Bison\", \"JP\"]");
         let read = |raw| parse_value(&names, raw).map(|v| v.to_string());
         assert_eq!(read("RYU").as_deref(), Some("\"Ryu\""));
         assert_eq!(read("CHUNLI").as_deref(), Some("\"Chun-Li\""));

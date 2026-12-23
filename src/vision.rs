@@ -25,9 +25,9 @@ pub fn crop_with_margin(frame: &RgbaImage, r: PixelRect, margin: u32) -> RgbaIma
 /// True if `px` is within `tolerance` (per channel) of one of `colors`.
 pub fn color_matches(px: &Rgba<u8>, colors: &[[u8; 3]], tolerance: u8) -> bool {
     let [r, g, b, _] = px.0;
-    colors.iter().any(|c| {
-        r.abs_diff(c[0]) <= tolerance && g.abs_diff(c[1]) <= tolerance && b.abs_diff(c[2]) <= tolerance
-    })
+    colors
+        .iter()
+        .any(|c| r.abs_diff(c[0]) <= tolerance && g.abs_diff(c[1]) <= tolerance && b.abs_diff(c[2]) <= tolerance)
 }
 
 /// How full a bar is (0–1): the share of its length where most of the
@@ -105,10 +105,7 @@ pub fn binarize_with(crop: &RgbaImage, is_text: impl Fn(&Rgba<u8>) -> bool) -> B
             ink += 1;
         }
     }
-    Binarized {
-        image,
-        ink: ink as f32 / (w * h).max(1) as f32,
-    }
+    Binarized { image, ink: ink as f32 / (w * h).max(1) as f32 }
 }
 
 /// Each pixel takes the majority value of its 3x3 neighbourhood: fills
@@ -117,11 +114,14 @@ pub fn binarize_with(crop: &RgbaImage, is_text: impl Fn(&Rgba<u8>) -> bool) -> B
 pub fn smooth(bin: &Binarized) -> Binarized {
     let src = &bin.image;
     let (w, h) = src.dimensions();
-    let ink_at = |x: i64, y: i64| x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && src.get_pixel(x as u32, y as u32).0[0] < 128;
+    let ink_at = |x: i64, y: i64| {
+        x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && src.get_pixel(x as u32, y as u32).0[0] < 128
+    };
     let mut ink = 0u32;
     let image = GrayImage::from_fn(w, h, |x, y| {
         let (x, y) = (x as i64, y as i64);
-        let around = (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))).filter(|&(dx, dy)| ink_at(x + dx, y + dy)).count();
+        let around =
+            (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))).filter(|&(dx, dy)| ink_at(x + dx, y + dy)).count();
         if around >= 5 {
             ink += 1;
             Luma([0])
@@ -214,9 +214,7 @@ mod tests {
 
     /// A 100x10 bar filled with yellow from the left up to `filled` pixels.
     fn bar(filled: u32) -> RgbaImage {
-        RgbaImage::from_fn(100, 10, |x, _| {
-            if x < filled { Rgba([235, 205, 40, 255]) } else { Rgba([30, 30, 40, 255]) }
-        })
+        RgbaImage::from_fn(100, 10, |x, _| if x < filled { Rgba([235, 205, 40, 255]) } else { Rgba([30, 30, 40, 255]) })
     }
 
     #[test]

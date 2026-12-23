@@ -15,16 +15,24 @@ use crate::reader::Value;
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
     /// A HUD value changed. `value` is null when it can no longer be read.
-    Value { field: String, value: Option<Value> },
+    Value {
+        field: String,
+        value: Option<Value>,
+    },
     MatchStarted {
         game: String,
         /// Fighting games: each side's character, when known.
         #[serde(skip_serializing_if = "Option::is_none")]
         characters: Option<[Option<String>; 2]>,
     },
-    Elimination { total: i64, gained: i64 },
+    Elimination {
+        total: i64,
+        gained: i64,
+    },
     MatchEnded(MatchSummary),
-    RoundStarted { round: u32 },
+    RoundStarted {
+        round: u32,
+    },
     RoundEnded(RoundSummary),
     #[serde(rename = "match_ended")]
     FightEnded(FightSummary),

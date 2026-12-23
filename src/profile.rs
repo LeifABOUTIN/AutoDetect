@@ -181,8 +181,7 @@ impl Profile {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("reading {}", path.display()))?;
+        let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let mut profile = Self::parse(&text).with_context(|| format!("in {}", path.display()))?;
         profile.dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         Ok(profile)
@@ -257,12 +256,7 @@ impl Profile {
         if x1 <= x0 || y1 <= y0 {
             return None;
         }
-        Some(PixelRect {
-            x: x0 as u32,
-            y: y0 as u32,
-            w: (x1 - x0) as u32,
-            h: (y1 - y0) as u32,
-        })
+        Some(PixelRect { x: x0 as u32, y: y0 as u32, w: (x1 - x0) as u32, h: (y1 - y0) as u32 })
     }
 
     /// True if any field is read with OCR (and so needs the OCR models).
@@ -392,6 +386,12 @@ mod tests {
         // Kind-specific options are required.
         assert!(Profile::parse(&format!("game = \"x\"\n{}", field("a", "kind = \"icon\""))).is_err());
         assert!(Profile::parse(&format!("game = \"x\"\n{}", field("a", "kind = \"bar\""))).is_err());
-        assert!(Profile::parse(&format!("game = \"x\"\n{}", field("a", "kind = \"flag\"\ncolors = [[1, 2, 3]]\nmin_share = 2.0"))).is_err());
+        assert!(
+            Profile::parse(&format!(
+                "game = \"x\"\n{}",
+                field("a", "kind = \"flag\"\ncolors = [[1, 2, 3]]\nmin_share = 2.0")
+            ))
+            .is_err()
+        );
     }
 }

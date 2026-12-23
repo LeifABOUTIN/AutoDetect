@@ -26,10 +26,7 @@ struct Slot {
 
 impl Stabilizer {
     pub fn new(frames_needed: u32) -> Self {
-        Self {
-            frames_needed: frames_needed.max(1),
-            slots: HashMap::new(),
-        }
+        Self { frames_needed: frames_needed.max(1), slots: HashMap::new() }
     }
 
     /// Feeds one frame of readings; returns the fields whose trusted value changed.
@@ -45,11 +42,7 @@ impl Stabilizer {
             }
             if slot.streak >= self.frames_needed && slot.candidate != slot.trusted {
                 let from = std::mem::replace(&mut slot.trusted, slot.candidate.clone());
-                changes.push(Change {
-                    field: field.clone(),
-                    from,
-                    to: slot.candidate.clone(),
-                });
+                changes.push(Change { field: field.clone(), from, to: slot.candidate.clone() });
             }
         }
         changes

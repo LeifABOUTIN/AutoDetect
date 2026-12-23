@@ -1,0 +1,26 @@
+[package]
+name = "hud-stats"
+version = "0.1.0"
+edition = "2024"
+description = "Reads a game's HUD from the screen (OCR) and turns it into events and match stats."
+
+[features]
+# Capture with Windows Graphics Capture instead of GDI (Windows only).
+wgc = ["xcap/wgc"]
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+ctrlc = "3"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
+rten = "0.28.0"
+rten-imageproc = "0.28.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+xcap = "0.11.0"
+
+# The OCR crates are extremely slow without optimizations, even in dev builds.
+[profile.dev.package."*"]
+opt-level = 3

@@ -1,0 +1,42 @@
+# Fortnite HUD layout for hud-stats.
+#
+# Every `rect` is [x, y, width, height] in pixels, measured on a screenshot of
+# `reference_size`. For other resolutions and HUD scales the app moves and
+# resizes each region around its `anchor` corner, the way the game's HUD does.
+#
+# !! These positions are rough guesses for the default HUD layout. Calibrate
+# !! them on a screenshot of your own game:
+# !!     hud-stats test screenshot.png --profile profiles/fortnite.toml
+# !! then open debug/regions.png and adjust the numbers below.
+#
+# Make each region wide enough for the largest value ("100") and keep the
+# icon next to the number out of it.
+
+game = "fortnite"
+reference_size = [1920, 1080]
+hud_scale = 1.0       # Settings > Game UI > HUD Scale (1.0 = 100 %)
+stable_frames = 2     # frames in a row that must agree before a value is trusted
+
+[[field]]
+id = "players_left"   # counter under the minimap
+anchor = "top_right"
+rect = [1764, 246, 64, 28]
+range = [1, 100]
+
+[[field]]
+id = "eliminations"   # counter under the minimap
+anchor = "top_right"
+rect = [1840, 246, 64, 28]
+range = [0, 99]
+
+[[field]]
+id = "shield"
+anchor = "bottom_left"
+rect = [150, 978, 64, 26]
+range = [0, 100]
+
+[[field]]
+id = "health"
+anchor = "bottom_left"
+rect = [150, 1008, 64, 26]
+range = [0, 100]

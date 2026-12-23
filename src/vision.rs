@@ -8,6 +8,73 @@ pub fn crop(frame: &RgbaImage, r: PixelRect) -> RgbaImage {
     imageops::crop_imm(frame, r.x, r.y, r.w, r.h).to_image()
 }
 
+/// `r` plus `margin` pixels on every side. Parts outside the frame are grey.
+pub fn crop_with_margin(frame: &RgbaImage, r: PixelRect, margin: u32) -> RgbaImage {
+    let mut out = RgbaImage::from_pixel(r.w + 2 * margin, r.h + 2 * margin, Rgba([128, 128, 128, 255]));
+    let x0 = r.x.saturating_sub(margin);
+    let y0 = r.y.saturating_sub(margin);
+    let x1 = (r.x + r.w + margin).min(frame.width());
+    let y1 = (r.y + r.h + margin).min(frame.height());
+    let part = imageops::crop_imm(frame, x0, y0, x1 - x0, y1 - y0).to_image();
+    let dx = x0 + margin - r.x;
+    let dy = y0 + margin - r.y;
+    imageops::replace(&mut out, &part, i64::from(dx), i64::from(dy));
+    out
+}
+
+/// True if `px` is within `tolerance` (per channel) of one of `colors`.
+pub fn color_matches(px: &Rgba<u8>, colors: &[[u8; 3]], tolerance: u8) -> bool {
+    let [r, g, b, _] = px.0;
+    colors.iter().any(|c| {
+        r.abs_diff(c[0]) <= tolerance && g.abs_diff(c[1]) <= tolerance && b.abs_diff(c[2]) <= tolerance
+    })
+}
+
+/// How full a bar is (0–1): the share of its length where most of the
+/// pixels across it are in `colors`. Counting instead of looking for the
+/// end of the fill ignores damage trails, gaps and stray pixels.
+pub fn bar_fill(crop: &RgbaImage, colors: &[[u8; 3]], tolerance: u8, vertical: bool) -> f32 {
+    let (w, h) = crop.dimensions();
+    let (length, across) = if vertical { (h, w) } else { (w, h) };
+    if length == 0 || across == 0 {
+        return 0.0;
+    }
+    let filled = (0..length)
+        .filter(|&i| {
+            let hits = (0..across)
+                .filter(|&j| {
+                    let (x, y) = if vertical { (j, i) } else { (i, j) };
+                    color_matches(crop.get_pixel(x, y), colors, tolerance)
+                })
+                .count() as u32;
+            hits * 2 >= across
+        })
+        .count();
+    filled as f32 / length as f32
+}
+
+/// Share (0–1) of the crop's pixels that are in `colors`.
+pub fn color_share(crop: &RgbaImage, colors: &[[u8; 3]], tolerance: u8) -> f32 {
+    let total = crop.width() * crop.height();
+    if total == 0 {
+        return 0.0;
+    }
+    let hits = crop.pixels().filter(|px| color_matches(px, colors, tolerance)).count();
+    hits as f32 / total as f32
+}
+
+/// The average colour of the crop, to help pick `colors` for a profile.
+pub fn average_color(crop: &RgbaImage) -> [u8; 3] {
+    let n = u64::from((crop.width() * crop.height()).max(1));
+    let mut sum = [0u64; 3];
+    for px in crop.pixels() {
+        for (s, v) in sum.iter_mut().zip(px.0) {
+            *s += u64::from(v);
+        }
+    }
+    sum.map(|s| (s / n) as u8)
+}
+
 /// A crop reduced to black text on a white background, with a margin.
 pub struct Binarized {
     pub image: GrayImage,
@@ -114,5 +181,51 @@ mod tests {
         img.put_pixel(18, 0, Luma([0])); // stray speck
         assert_eq!(text_bounds(&img), Some(PixelRect { x: 5, y: 3, w: 4, h: 4 }));
         assert_eq!(text_bounds(&GrayImage::from_pixel(5, 5, Luma([255]))), None);
+    }
+
+    const YELLOW: [u8; 3] = [240, 200, 30];
+
+    /// A 100x10 bar filled with yellow from the left up to `filled` pixels.
+    fn bar(filled: u32) -> RgbaImage {
+        RgbaImage::from_fn(100, 10, |x, _| {
+            if x < filled { Rgba([235, 205, 40, 255]) } else { Rgba([30, 30, 40, 255]) }
+        })
+    }
+
+    #[test]
+    fn bar_fill_counts_the_coloured_part() {
+        assert_eq!(bar_fill(&bar(63), &[YELLOW], 40, false), 0.63);
+        assert_eq!(bar_fill(&bar(0), &[YELLOW], 40, false), 0.0);
+        assert_eq!(bar_fill(&bar(100), &[YELLOW], 40, false), 1.0);
+        // A red damage trail after the fill doesn't count.
+        let mut trail = bar(50);
+        for x in 50..70 {
+            for y in 0..10 {
+                trail.put_pixel(x, y, Rgba([200, 30, 30, 255]));
+            }
+        }
+        assert_eq!(bar_fill(&trail, &[YELLOW], 40, false), 0.5);
+        // Vertical: the same bar turned on its side.
+        let tall = imageops::rotate90(&bar(25));
+        assert_eq!(bar_fill(&tall, &[YELLOW], 40, true), 0.25);
+    }
+
+    #[test]
+    fn color_share_and_average() {
+        let half = bar(50);
+        assert_eq!(color_share(&half, &[YELLOW], 40), 0.5);
+        assert_eq!(color_share(&half, &[[0, 0, 255]], 40), 0.0);
+        let avg = average_color(&RgbaImage::from_pixel(3, 3, Rgba([10, 20, 30, 255])));
+        assert_eq!(avg, [10, 20, 30]);
+    }
+
+    #[test]
+    fn crop_with_margin_pads_outside_the_frame() {
+        let frame = RgbaImage::from_pixel(10, 10, Rgba([0, 0, 0, 255]));
+        let out = crop_with_margin(&frame, PixelRect { x: 0, y: 0, w: 4, h: 4 }, 2);
+        assert_eq!(out.dimensions(), (8, 8));
+        assert_eq!(out.get_pixel(0, 0).0, [128, 128, 128, 255]); // outside the frame
+        assert_eq!(out.get_pixel(2, 2).0, [0, 0, 0, 255]); // the region itself
+        assert_eq!(out.get_pixel(7, 7).0, [0, 0, 0, 255]); // margin inside the frame
     }
 }

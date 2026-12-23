@@ -1,6 +1,9 @@
 //! Game profiles: where each HUD value sits on screen and how to read it.
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
@@ -24,6 +27,10 @@ pub struct Profile {
     pub stable_frames: u32,
     #[serde(rename = "field")]
     pub fields: Vec<Field>,
+    /// Folder that relative paths in the profile (like `icons`) start from:
+    /// the profile file's folder, or `profiles` for built-in profiles.
+    #[serde(skip)]
+    pub dir: PathBuf,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -50,14 +57,45 @@ pub struct Field {
     /// than one piece of text.
     #[serde(default)]
     pub detect: bool,
+    /// Icon fields: folder of reference images, one per name (`Jett.png`
+    /// gives "Jett"), relative to the profile.
+    pub icons: Option<PathBuf>,
+    /// Icon fields: lowest similarity (0–1) that counts as a match.
+    #[serde(default = "default_min_score")]
+    pub min_score: f32,
+    /// Bar and flag fields: colours that count as filled or lit, as [r, g, b].
+    #[serde(default)]
+    pub colors: Vec<[u8; 3]>,
+    /// Bar and flag fields: how far each channel (0–255) may be from `colors`.
+    #[serde(default = "default_tolerance")]
+    pub tolerance: u8,
+    /// Bar fields: the bar fills up or down instead of sideways.
+    #[serde(default)]
+    pub vertical: bool,
+    /// Flag fields: share of the region (0–1) that must be in `colors`.
+    #[serde(default = "default_min_share")]
+    pub min_share: f32,
+    /// Only read this field while the field `when` (defined earlier) has a
+    /// value, and is on if it is a flag. Use it for things that only show on
+    /// some screens: a scoreboard, an end-of-match screen.
+    pub when: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldKind {
+    /// A number, read with OCR.
     #[default]
     Integer,
+    /// Any text, read with OCR.
     Text,
+    /// Fixed art (a character portrait, an agent icon), recognised by
+    /// comparing it with the reference images in `icons`.
+    Icon,
+    /// How full a bar is, in percent, from the share of it in `colors`.
+    Bar,
+    /// On or off: whether enough of the region is in `colors`.
+    Flag,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -122,13 +160,17 @@ impl Profile {
             let ids: Vec<_> = BUILTIN.iter().map(|(id, _)| *id).collect();
             format!("no built-in profile for '{game}' (available: {})", ids.join(", "))
         })?;
-        Self::parse(text).with_context(|| format!("built-in profile '{game}'"))
+        let mut profile = Self::parse(text).with_context(|| format!("built-in profile '{game}'"))?;
+        profile.dir = PathBuf::from("profiles");
+        Ok(profile)
     }
 
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading {}", path.display()))?;
-        Self::parse(&text).with_context(|| format!("in {}", path.display()))
+        let mut profile = Self::parse(&text).with_context(|| format!("in {}", path.display()))?;
+        profile.dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        Ok(profile)
     }
 
     pub fn parse(text: &str) -> Result<Self> {
@@ -149,6 +191,23 @@ impl Profile {
             ensure!(w > 0 && h > 0, "field '{}': rect width and height must be positive", field.id);
             if let Some([lo, hi]) = field.range {
                 ensure!(lo <= hi, "field '{}': range must be [min, max]", field.id);
+            }
+            match field.kind {
+                FieldKind::Icon => ensure!(field.icons.is_some(), "field '{}': icon fields need `icons`", field.id),
+                FieldKind::Bar | FieldKind::Flag => {
+                    ensure!(!field.colors.is_empty(), "field '{}': bar and flag fields need `colors`", field.id)
+                }
+                FieldKind::Integer | FieldKind::Text => {}
+            }
+            ensure!((0.0..=1.0).contains(&field.min_score), "field '{}': min_score must be 0 to 1", field.id);
+            ensure!((0.0..=1.0).contains(&field.min_share), "field '{}': min_share must be 0 to 1", field.id);
+            if let Some(when) = &field.when {
+                // `ids` only holds the fields defined before this one.
+                ensure!(
+                    when != &field.id && ids.contains(when.as_str()),
+                    "field '{}': `when` must name a field defined before it",
+                    field.id
+                );
             }
         }
         Ok(())
@@ -182,9 +241,18 @@ impl Profile {
         })
     }
 
+    /// True if any field is read with OCR (and so needs the OCR models).
+    pub fn needs_ocr(&self) -> bool {
+        self.fields.iter().any(|f| matches!(f.kind, FieldKind::Integer | FieldKind::Text))
+    }
+
     /// True if any field needs the general (non-digit) text reader.
     pub fn has_text_fields(&self) -> bool {
         self.fields.iter().any(|f| f.kind == FieldKind::Text)
+    }
+
+    pub fn field(&self, id: &str) -> Option<&Field> {
+        self.fields.iter().find(|f| f.id == id)
     }
 }
 
@@ -199,6 +267,15 @@ fn default_stable_frames() -> u32 {
 }
 fn default_threshold() -> u8 {
     200
+}
+fn default_min_score() -> f32 {
+    0.7
+}
+fn default_tolerance() -> u8 {
+    40
+}
+fn default_min_share() -> f32 {
+    0.3
 }
 
 #[cfg(test)]
@@ -275,5 +352,19 @@ mod tests {
         assert!(Profile::parse(dup).is_err());
         assert!(Profile::parse("game = \"x\"\n[[field]]\nid = \"a\"\nrect = [0, 0, 0, 1]").is_err());
         assert!(Profile::parse("game = \"x\"\n[[field]]\nid = \"a\"\nrect = [0,0,1,1]\ntypo = 1").is_err());
+    }
+
+    #[test]
+    fn checks_kind_options_and_when() {
+        let field = |id: &str, extra: &str| format!("[[field]]\nid = \"{id}\"\nrect = [0, 0, 4, 4]\n{extra}\n");
+        let flag = field("screen", "kind = \"flag\"\ncolors = [[255, 0, 0]]");
+        let icon = field("who", "kind = \"icon\"\nicons = \"icons/who\"\nwhen = \"screen\"");
+        assert!(Profile::parse(&format!("game = \"x\"\n{flag}{icon}")).is_ok());
+        // `when` must point back to an earlier field.
+        assert!(Profile::parse(&format!("game = \"x\"\n{icon}{flag}")).is_err());
+        // Kind-specific options are required.
+        assert!(Profile::parse(&format!("game = \"x\"\n{}", field("a", "kind = \"icon\""))).is_err());
+        assert!(Profile::parse(&format!("game = \"x\"\n{}", field("a", "kind = \"bar\""))).is_err());
+        assert!(Profile::parse(&format!("game = \"x\"\n{}", field("a", "kind = \"flag\"\ncolors = [[1, 2, 3]]\nmin_share = 2.0"))).is_err());
     }
 }

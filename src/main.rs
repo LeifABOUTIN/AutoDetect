@@ -3,6 +3,7 @@
 
 mod events;
 mod games;
+mod icons;
 mod ocr;
 mod profile;
 mod reader;
@@ -64,6 +65,17 @@ enum Command {
         #[arg(long, default_value = "debug")]
         debug_dir: PathBuf,
     },
+    /// Save a field's region from a screenshot as a reference image for an
+    /// icon field, e.g. `label shot.png p1_character Ryu`.
+    Label {
+        image: PathBuf,
+        /// The icon field (its `id` in the profile).
+        field: String,
+        /// The name the image stands for; it becomes the file name.
+        name: String,
+        #[command(flatten)]
+        setup: Setup,
+    },
     /// Watch the screen and print events as JSON lines (Ctrl+C to stop).
     Run {
         #[command(flatten)]
@@ -111,14 +123,22 @@ struct Setup {
 }
 
 impl Setup {
+    fn profile(&self) -> Result<Profile> {
+        match &self.profile {
+            Some(path) => Profile::load(path),
+            None => Profile::builtin(&self.game),
+        }
+    }
+
     fn reader(&self) -> Result<HudReader> {
-        let profile = match &self.profile {
-            Some(path) => Profile::load(path)?,
-            None => Profile::builtin(&self.game)?,
+        let profile = self.profile()?;
+        let ocr = if profile.needs_ocr() {
+            let models = ocr::models_dir(self.models.as_deref())?;
+            Some(Ocr::load(&models, profile.has_text_fields())?)
+        } else {
+            None
         };
-        let models = ocr::models_dir(self.models.as_deref())?;
-        let ocr = Ocr::load(&models, profile.has_text_fields())?;
-        Ok(HudReader::new(profile, ocr))
+        HudReader::new(profile, ocr)
     }
 }
 
@@ -199,6 +219,7 @@ fn main() -> Result<()> {
         Command::Monitors => list_monitors(),
         Command::Snap { screen, out, delay } => snap(&screen, &out, delay),
         Command::Test { image, setup, debug_dir } => test_image(&image, &setup, &debug_dir),
+        Command::Label { image, field, name, setup } => label(&image, &field, &name, &setup),
         Command::Run { setup, screen, fps, log, save_frames } => {
             run(&setup, &screen, fps, log.as_deref(), save_frames.as_deref())
         }
@@ -240,39 +261,58 @@ fn snap(screen: &Screen, out: &Path, delay: u64) -> Result<()> {
 fn test_image(path: &Path, setup: &Setup, debug_dir: &Path) -> Result<()> {
     const GREEN: Rgba<u8> = Rgba([0, 255, 0, 255]);
     const RED: Rgba<u8> = Rgba([255, 0, 0, 255]);
+    const GREY: Rgba<u8> = Rgba([160, 160, 160, 255]);
 
     let frame = image::open(path).with_context(|| format!("opening {}", path.display()))?.to_rgba8();
-    let reader = setup.reader()?;
+    let mut reader = setup.reader()?;
     fs::create_dir_all(debug_dir)?;
     let mut overview = frame.clone();
     let thickness = (frame.height() / 540).max(2);
 
     println!("{} ({}x{}), profile '{}'", path.display(), frame.width(), frame.height(), reader.profile.game);
-    for field in &reader.profile.fields {
-        let read = reader.read_field(&frame, field)?;
-        let Some(rect) = read.rect else {
-            println!("  {:<14} off screen", field.id);
-            continue;
-        };
+    for read in reader.read_all(&frame)? {
         let value = read.value.as_ref().map_or("-".to_string(), |v| v.to_string());
-        let raw = format!("{:?}", read.raw);
-        let ink = read.ink * 100.0;
-        println!("  {:<14} {value:<6} ocr {raw:<10} text pixels {ink:>3.0} %   region {rect}", field.id);
+        let region = read.rect.map_or(String::new(), |r| format!("   region {r}"));
+        println!("  {:<16} {value:<10} {}{region}", read.id, read.detail);
         if let Some(crop) = &read.crop {
-            crop.save(debug_dir.join(format!("{}.png", field.id)))?;
+            crop.save(debug_dir.join(format!("{}.png", read.id)))?;
         }
         if let Some(bin) = &read.binarized {
-            bin.save(debug_dir.join(format!("{}.bin.png", field.id)))?;
+            bin.save(debug_dir.join(format!("{}.bin.png", read.id)))?;
         }
-        let color = if read.value.is_some() { GREEN } else { RED };
-        vision::outline(&mut overview, rect, color, thickness);
+        if let Some(rect) = read.rect {
+            let color = match (&read.crop, &read.value) {
+                (None, _) => GREY,
+                (Some(_), Some(_)) => GREEN,
+                (Some(_), None) => RED,
+            };
+            vision::outline(&mut overview, rect, color, thickness);
+        }
     }
     overview.save(debug_dir.join("regions.png"))?;
     println!(
-        "Images saved in {}: regions.png outlines every region (green: read, red: not read); \
-         <field>.png is the crop, <field>.bin.png what the OCR saw.",
+        "Images saved in {}: regions.png outlines every region (green: read, red: not read, \
+         grey: skipped); <field>.png is the region, <field>.bin.png what the OCR saw.",
         debug_dir.display()
     );
+    Ok(())
+}
+
+fn label(path: &Path, field_id: &str, name: &str, setup: &Setup) -> Result<()> {
+    ensure!(
+        !name.is_empty() && !name.contains(['/', '\\', '.', ':']),
+        "the name becomes a file name: no '/', '\\', '.' or ':'"
+    );
+    let profile = setup.profile()?;
+    let field = profile.field(field_id).with_context(|| format!("no field '{field_id}' in the profile"))?;
+    let dir = field.icons.as_ref().with_context(|| format!("'{field_id}' is not an icon field"))?;
+    let dir = profile.dir.join(dir);
+    let frame = image::open(path).with_context(|| format!("opening {}", path.display()))?.to_rgba8();
+    let rect = profile.pixel_rect(field, frame.dimensions()).context("the region is off this screenshot")?;
+    fs::create_dir_all(&dir)?;
+    let out = dir.join(format!("{name}.png"));
+    vision::crop(&frame, rect).save(&out)?;
+    println!("saved {} ({rect})", out.display());
     Ok(())
 }
 

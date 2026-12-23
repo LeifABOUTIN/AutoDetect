@@ -9,6 +9,10 @@ one misread-looking frame), then the lobby again for long enough to end it.
     python3 scripts/make_test_frames.py profiles/fortnite.toml frames
     hud-stats replay frames --fps 2
 
+frames/expected.jsonl lists what each frame shows, for scripts/check_readings.py:
+
+    hud-stats replay frames -v 2>&1 >/dev/null | python3 scripts/check_readings.py frames/expected.jsonl
+
 Needs Pillow (pip install pillow).
 """
 
@@ -94,6 +98,7 @@ def main():
     backgrounds = [background(size, seed) for seed in range(4)]
 
     n = 0
+    expected = open(args.out / "expected.jsonl", "w")
     for frames, values in SCRIPT:
         for _ in range(frames):
             img = backgrounds[n % len(backgrounds)].copy()
@@ -108,7 +113,10 @@ def main():
                     fill=(255, 255, 255), stroke_width=max(1, h // 12), stroke_fill=(20, 20, 30),
                 )
             img.save(args.out / f"{n:06}.png")
+            shown = {field["id"]: values.get(field["id"]) for field in profile["field"]}
+            expected.write(json.dumps({"frame": n, "values": shown}) + "\n")
             n += 1
+    expected.close()
 
     print(f"{n} frames ({n / FPS:.0f} s at {FPS} fps) in {args.out}")
     print("expected match summary:", json.dumps(EXPECTED))

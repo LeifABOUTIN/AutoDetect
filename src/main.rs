@@ -4,6 +4,7 @@
 mod events;
 mod games;
 mod icons;
+mod layout;
 mod ocr;
 mod profile;
 mod reader;
@@ -29,8 +30,9 @@ use xcap::Monitor;
 use crate::{
     events::{Event, Output},
     games::Game,
+    layout::Layout,
     ocr::Ocr,
-    profile::Profile,
+    profile::{PixelRect, Profile},
     reader::HudReader,
     stabilizer::Stabilizer,
 };
@@ -120,9 +122,22 @@ struct Setup {
     /// Print every frame's readings to stderr.
     #[arg(short, long)]
     verbose: bool,
+    /// The screen shows several players' views (an observer PC): 2 side by
+    /// side, or 4 in a 2x2 grid. Each keeps the game's 16:9 shape, centred
+    /// in its part of the screen. Events then carry a `pov` number.
+    #[arg(long, default_value_t = 1)]
+    split: u32,
+    /// A player's view as x,y,width,height in screen pixels, for other
+    /// layouts. Repeat it for each view, in order; replaces --split.
+    #[arg(long = "view", value_name = "X,Y,W,H", value_parser = layout::parse_view)]
+    views: Vec<[u32; 4]>,
 }
 
 impl Setup {
+    fn layout(&self) -> Result<Layout> {
+        Layout::new(self.split, &self.views)
+    }
+
     fn profile(&self) -> Result<Profile> {
         match &self.profile {
             Some(path) => Profile::load(path),
@@ -163,52 +178,69 @@ impl Screen {
     }
 }
 
-/// Frame → readings → trusted values → events.
+/// Frame → readings → trusted values → events, for each player's view.
 struct Pipeline {
     reader: HudReader,
-    hud: Stabilizer,
-    game: Box<dyn Game>,
+    layout: Layout,
+    lanes: Vec<Lane>,
     out: Output,
     verbose: bool,
+}
+
+/// What is followed separately for each view.
+struct Lane {
+    hud: Stabilizer,
+    game: Box<dyn Game>,
 }
 
 impl Pipeline {
     fn new(setup: &Setup, log: Option<&Path>) -> Result<Self> {
         let reader = setup.reader()?;
-        Ok(Self {
-            hud: Stabilizer::new(reader.profile.stable_frames),
-            game: games::for_profile(&reader.profile),
-            out: Output::new(log)?,
-            verbose: setup.verbose,
-            reader,
-        })
+        let layout = setup.layout()?;
+        let lanes = (0..layout.count())
+            .map(|_| Lane { hud: Stabilizer::new(reader.profile.stable_frames), game: games::for_profile(&reader.profile) })
+            .collect();
+        Ok(Self { layout, lanes, out: Output::new(log)?, verbose: setup.verbose, reader })
     }
 
     fn frame(&mut self, t: f64, frame: &RgbaImage) -> Result<()> {
-        let started = Instant::now();
-        let values = self.reader.read_frame(frame)?;
-        if self.verbose {
-            let shown: Vec<String> = values
-                .iter()
-                .map(|(id, v)| format!("{id}={}", v.as_ref().map_or("-".to_string(), |v| v.to_string())))
-                .collect();
-            let ms = started.elapsed().as_millis();
-            eprintln!("[{t:7.2}] {}  ({ms} ms)", shown.join("  "));
-        }
-        let changes = self.hud.update(&values);
-        for change in &changes {
-            let event = Event::Value { field: change.field.clone(), value: change.to.clone() };
-            self.out.emit(t, &event)?;
-        }
-        for event in self.game.update(t, &self.hud, &changes) {
-            self.out.emit(t, &event)?;
+        let views = self.layout.views(frame.dimensions(), self.reader.profile.aspect());
+        let several = self.lanes.len() > 1;
+        for (i, (view, lane)) in views.into_iter().zip(&mut self.lanes).enumerate() {
+            let pov = several.then_some(i + 1);
+            let started = Instant::now();
+            let values = if view.w == frame.width() && view.h == frame.height() {
+                self.reader.read_frame(frame)?
+            } else {
+                self.reader.read_frame(&vision::crop(frame, view))?
+            };
+            if self.verbose {
+                let shown: Vec<String> = values
+                    .iter()
+                    .map(|(id, v)| format!("{id}={}", v.as_ref().map_or("-".to_string(), |v| v.to_string())))
+                    .collect();
+                let ms = started.elapsed().as_millis();
+                let label = pov.map_or(String::new(), |n| format!("pov{n}  "));
+                eprintln!("[{t:7.2}] {label}{}  ({ms} ms)", shown.join("  "));
+            }
+            let changes = lane.hud.update(&values);
+            for change in &changes {
+                let event = Event::Value { field: change.field.clone(), value: change.to.clone() };
+                self.out.emit(t, pov, &event)?;
+            }
+            for event in lane.game.update(t, &lane.hud, &changes) {
+                self.out.emit(t, pov, &event)?;
+            }
         }
         Ok(())
     }
 
     fn finish(&mut self, t: f64) -> Result<()> {
-        for event in self.game.finish(t) {
-            self.out.emit(t, &event)?;
+        let several = self.lanes.len() > 1;
+        for (i, lane) in self.lanes.iter_mut().enumerate() {
+            for event in lane.game.finish(t) {
+                self.out.emit(t, several.then_some(i + 1), &event)?;
+            }
         }
         Ok(())
     }
@@ -262,38 +294,52 @@ fn test_image(path: &Path, setup: &Setup, debug_dir: &Path) -> Result<()> {
     const GREEN: Rgba<u8> = Rgba([0, 255, 0, 255]);
     const RED: Rgba<u8> = Rgba([255, 0, 0, 255]);
     const GREY: Rgba<u8> = Rgba([160, 160, 160, 255]);
+    const BLUE: Rgba<u8> = Rgba([40, 120, 255, 255]);
 
     let frame = image::open(path).with_context(|| format!("opening {}", path.display()))?.to_rgba8();
     let mut reader = setup.reader()?;
+    let layout = setup.layout()?;
     fs::create_dir_all(debug_dir)?;
     let mut overview = frame.clone();
     let thickness = (frame.height() / 540).max(2);
 
     println!("{} ({}x{}), profile '{}'", path.display(), frame.width(), frame.height(), reader.profile.game);
-    for read in reader.read_all(&frame)? {
-        let value = read.value.as_ref().map_or("-".to_string(), |v| v.to_string());
-        let region = read.rect.map_or(String::new(), |r| format!("   region {r}"));
-        println!("  {:<16} {value:<10} {}{region}", read.id, read.detail);
-        if let Some(crop) = &read.crop {
-            crop.save(debug_dir.join(format!("{}.png", read.id)))?;
+    let views = layout.views(frame.dimensions(), reader.profile.aspect());
+    let several = layout.count() > 1;
+    for (i, view) in views.into_iter().enumerate() {
+        let prefix = if several { format!("pov{}_", i + 1) } else { String::new() };
+        if several {
+            println!("POV {}: {view}", i + 1);
+            vision::outline(&mut overview, view, BLUE, thickness);
         }
-        if let Some(bin) = &read.binarized {
-            bin.save(debug_dir.join(format!("{}.bin.png", read.id)))?;
-        }
-        if let Some(rect) = read.rect {
-            let color = match (&read.crop, &read.value) {
-                (None, _) => GREY,
-                (Some(_), Some(_)) => GREEN,
-                (Some(_), None) => RED,
-            };
-            vision::outline(&mut overview, rect, color, thickness);
+        let tile = vision::crop(&frame, view);
+        for read in reader.read_all(&tile)? {
+            let value = read.value.as_ref().map_or("-".to_string(), |v| v.to_string());
+            let on_screen = read.rect.map(|r| PixelRect { x: r.x + view.x, y: r.y + view.y, ..r });
+            let region = on_screen.map_or(String::new(), |r| format!("   region {r}"));
+            println!("  {:<16} {value:<10} {}{region}", read.id, read.detail);
+            if let Some(crop) = &read.crop {
+                crop.save(debug_dir.join(format!("{prefix}{}.png", read.id)))?;
+            }
+            if let Some(bin) = &read.binarized {
+                bin.save(debug_dir.join(format!("{prefix}{}.bin.png", read.id)))?;
+            }
+            if let Some(rect) = on_screen {
+                let color = match (&read.crop, &read.value) {
+                    (None, _) => GREY,
+                    (Some(_), Some(_)) => GREEN,
+                    (Some(_), None) => RED,
+                };
+                vision::outline(&mut overview, rect, color, thickness);
+            }
         }
     }
     overview.save(debug_dir.join("regions.png"))?;
     println!(
         "Images saved in {}: regions.png outlines every region (green: read, red: not read, \
-         grey: skipped); <field>.png is the region, <field>.bin.png what the OCR saw.",
-        debug_dir.display()
+         grey: skipped{}); <field>.png is the region, <field>.bin.png what the OCR saw.",
+        debug_dir.display(),
+        if several { "; blue: each player's view" } else { "" }
     );
     Ok(())
 }

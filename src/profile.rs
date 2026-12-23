@@ -266,6 +266,12 @@ impl Profile {
     }
 
     /// True if any field is read with OCR (and so needs the OCR models).
+    /// The game screen's shape, width / height.
+    pub fn aspect(&self) -> f64 {
+        let [w, h] = self.reference_size;
+        w as f64 / h as f64
+    }
+
     pub fn needs_ocr(&self) -> bool {
         self.fields.iter().any(|f| matches!(f.kind, FieldKind::Integer | FieldKind::Text))
     }

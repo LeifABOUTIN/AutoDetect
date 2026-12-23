@@ -114,6 +114,9 @@ pub struct MatchSummary {
 struct Record<'a> {
     /// Seconds since the app started (or since the first replayed frame).
     t: f64,
+    /// Which player's view (1, 2...), when the screen shows several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pov: Option<usize>,
     #[serde(flatten)]
     event: &'a Event,
 }
@@ -137,9 +140,9 @@ impl Output {
         Ok(Self { log })
     }
 
-    pub fn emit(&mut self, t: f64, event: &Event) -> Result<()> {
+    pub fn emit(&mut self, t: f64, pov: Option<usize>, event: &Event) -> Result<()> {
         let t = (t * 100.0).round() / 100.0;
-        let line = serde_json::to_string(&Record { t, event })?;
+        let line = serde_json::to_string(&Record { t, pov, event })?;
         println!("{line}");
         if let Some(log) = &mut self.log {
             writeln!(log, "{line}")?;
@@ -155,15 +158,15 @@ mod tests {
     #[test]
     fn json_shape() {
         let e = Event::Elimination { total: 3, gained: 1 };
-        let line = serde_json::to_string(&Record { t: 1.5, event: &e }).unwrap();
+        let line = serde_json::to_string(&Record { t: 1.5, pov: None, event: &e }).unwrap();
         assert_eq!(line, r#"{"t":1.5,"event":"elimination","total":3,"gained":1}"#);
 
         let e = Event::Value { field: "health".into(), value: None };
-        let line = serde_json::to_string(&Record { t: 0.0, event: &e }).unwrap();
+        let line = serde_json::to_string(&Record { t: 0.0, pov: None, event: &e }).unwrap();
         assert_eq!(line, r#"{"t":0.0,"event":"value","field":"health","value":null}"#);
 
         let e = Event::MatchStarted { game: "fortnite".into(), characters: None };
-        let line = serde_json::to_string(&Record { t: 0.0, event: &e }).unwrap();
+        let line = serde_json::to_string(&Record { t: 0.0, pov: None, event: &e }).unwrap();
         assert_eq!(line, r#"{"t":0.0,"event":"match_started","game":"fortnite"}"#);
 
         let e = Event::RoundEnded(RoundSummary {
@@ -174,10 +177,10 @@ mod tests {
             health: [0, 35],
             score: [1, 1],
         });
-        let line = serde_json::to_string(&Record { t: 9.0, event: &e }).unwrap();
+        let line = serde_json::to_string(&Record { t: 9.0, pov: Some(2), event: &e }).unwrap();
         assert_eq!(
             line,
-            r#"{"t":9.0,"event":"round_ended","round":2,"winner":"p2","by":"ko","duration_s":41.5,"health":[0,35],"score":[1,1]}"#
+            r#"{"t":9.0,"pov":2,"event":"round_ended","round":2,"winner":"p2","by":"ko","duration_s":41.5,"health":[0,35],"score":[1,1]}"#
         );
     }
 }

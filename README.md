@@ -14,6 +14,7 @@ optionally, a bit of game logic.
 | Game | Profile | Logic |
 |---|---|---|
 | Fortnite | `fortnite`: positions are guesses, to calibrate | match, eliminations, damage taken |
+| Street Fighter 6 | `sf6`: measured on one 1080p screenshot | rounds, KO / time out, score, damage, combos |
 | Tekken 8 | `tekken8`: measured on 1080p screenshots | rounds, KO / time out, score, damage, combos |
 | any fighting game | your profile with `logic = "fighting"` | the same |
 
@@ -124,6 +125,39 @@ in health bar percent; a combo is hits less than a second apart.
 | `run` | Watch the screen (`--fps`, default 4; `-v` prints every frame's readings and time) |
 | `replay <folder>` | Process saved frames as if live; record them with `run --save-frames <folder>` |
 
+### Several players on one screen
+
+On an observer or production PC that shows the players' views side by side
+(capture cards, OBS multiview), `--split` reads each view on its own, with its
+own match, rounds and stats:
+
+```
+hud-stats run --game fortnite --split 4     # 2x2 grid
+hud-stats run --game fortnite --split 2     # two views side by side
+hud-stats run --game fortnite --view 0,0,1280,720 --view 1280,0,640,360   # any layout
+```
+
+Split views keep the game's 16:9 shape, centred in their half or quarter of
+the screen (on an ultrawide screen there are bars at the sides). For any
+other layout, give each view as `x,y,width,height` in screen pixels, in
+order. Events then carry the view's number, from 1, left to right then top to
+bottom:
+
+```json
+{"t":38.0,"pov":1,"event":"match_ended","game":"fortnite","duration_s":14.5,"eliminations":3,"players_left_at_end":52,"damage_taken":88}
+{"t":40.5,"pov":2,"event":"match_ended","game":"fortnite","duration_s":14.5,"eliminations":3,"players_left_at_end":52,"damage_taken":88}
+```
+
+`test <image> --split 4` shows where it looks: `regions.png` outlines each
+view in blue. `-v` prints each view's readings on its own line (`pov2 ...`).
+
+A quarter of a 1080p screen is 960x540, so the HUD text is half size: 4K
+(four full 1080p views) reads best, 1080p still works for the Fortnite
+numbers in tests. Reading four views takes four times as long; with `-v`,
+check the times per frame stay under 1/fps (about 170 ms for four Fortnite
+views here, so 4 fps fits). Fighting games show both players on one screen
+and don't need this.
+
 ## How it works
 
 1. **Capture** the monitor ([xcap](https://crates.io/crates/xcap); GDI by
@@ -167,6 +201,14 @@ hud-stats replay frames --fps 2 -v 2>&1 >/dev/null | python scripts/check_readin
 
 python scripts/make_fighter_frames.py demo --size 1280x720
 hud-stats replay demo/frames --profile demo/profile.toml -v 2>&1 >/dev/null | python scripts/check_readings.py demo/frames/expected.jsonl
+```
+
+For an observer screen, `make_split_frames.py` puts frames from either script
+into 2 or 4 views, each a few frames behind the previous one:
+
+```
+python scripts/make_split_frames.py frames grid --split 4
+hud-stats replay grid --split 4 --fps 2 -v 2>&1 >/dev/null | grep "] pov2 " | python scripts/check_readings.py grid/expected_pov2.jsonl
 ```
 
 `cargo test` runs the unit tests.

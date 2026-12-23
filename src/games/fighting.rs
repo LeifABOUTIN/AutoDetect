@@ -26,8 +26,9 @@ use crate::{
 
 /// How long the health bars must be gone before an unfinished match is over.
 const END_AFTER_S: f64 = 30.0;
-/// Both bars at least this full (out of 100): a new round.
-const FULL: i64 = 95;
+/// Both bars at least this full (out of 100): a new round. Not 100: text
+/// drawn over a bar (SF6 writes the player name on it) hides a few percent.
+const FULL: i64 = 90;
 /// Hits closer together than this count as one combo.
 const COMBO_GAP_S: f64 = 1.0;
 const DEFAULT_ROUNDS_TO_WIN: i64 = 2;

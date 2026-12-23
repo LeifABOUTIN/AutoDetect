@@ -1,0 +1,129 @@
+# Street Fighter 6, default battle HUD, measured at 1920x1080 on one
+# screenshot (both bars nearly full). Check it on your own screenshots with
+# `hud-stats test`, especially the health bars at low health.
+#
+# Uses the fighting game logic: rounds, KO / time out, score, damage, combos.
+# Matches are first to 2 rounds. The round icons next to the timer (V, P,
+# SA, CA...) aren't read yet: each win type has its own colour, and a missed
+# one would undo a round. Rounds are counted from KOs and time outs instead.
+game = "sf6"
+reference_size = [1920, 1080]
+stable_frames = 2
+
+# Is the battle HUD showing? Three checks, so a cinematic (Critical Art), a
+# white flash, a menu or a loading screen is never read as health bars (an
+# empty bar would be a KO): the dark magenta band at the top of P1's name
+# plate, then the white lines along the top of both plates. Measured: both
+# HUD screenshots pass all three, none of 223 screenshots without the HUD
+# (cinematics, menus, other games) passes even two.
+[[field]]
+id = "hud"
+kind = "flag"
+anchor = "top_left"
+rect = [20, 25, 160, 3]
+colors = [[140, 8, 58], [128, 4, 52], [150, 40, 78]]
+tolerance = 22
+min_share = 0.4
+
+[[field]]
+id = "hud_p1_line"
+kind = "flag"
+anchor = "top_left"
+rect = [20, 22, 160, 2]
+colors = [[240, 232, 238], [222, 198, 210], [248, 252, 254]]
+tolerance = 20
+min_share = 0.5
+when = "hud"
+
+[[field]]
+id = "hud_p2_line"
+kind = "flag"
+anchor = "top_right"
+rect = [1740, 22, 160, 2]
+colors = [[232, 237, 250], [214, 220, 240], [203, 204, 230], [248, 250, 254]]
+tolerance = 16
+min_share = 0.5
+when = "hud_p1_line"
+
+# The digits are dark purple with a neon outline, on a purple haze: read
+# them by colour. (Training mode shows an infinity sign: no value.)
+[[field]]
+id = "timer"
+anchor = "top"
+rect = [905, 44, 110, 88]
+range = [0, 99]
+colors = [[50, 18, 84], [60, 28, 96], [80, 18, 105]]
+tolerance = 14
+when = "hud_p2_line"
+
+# Health, emptying from the outer end. In the player's colour (P1 crimson to
+# pink, P2 light to dark blue, towards the outer end), yellow at 25 % and
+# below. The player name is written over the
+# bar, hence the low min_share: a slice counts when a quarter of it is bar.
+[[field]]
+id = "p1_health"
+kind = "bar"
+anchor = "top"
+rect = [180, 70, 686, 20]
+colors = [[130, 2, 45], [155, 10, 58], [180, 17, 72], [205, 24, 86], [220, 28, 96], [252, 232, 96], [252, 244, 104]]
+tolerance = 16
+min_share = 0.25
+when = "hud_p2_line"
+
+[[field]]
+id = "p2_health"
+kind = "bar"
+anchor = "top"
+rect = [1054, 70, 686, 20]
+colors = [[14, 103, 183], [16, 92, 170], [18, 80, 163], [21, 69, 153], [24, 60, 145], [252, 232, 96], [252, 244, 104]]
+tolerance = 16
+min_share = 0.25
+when = "hud_p2_line"
+
+# Drive gauge: six segments under each health bar, grey during Burnout.
+[[field]]
+id = "p1_drive"
+kind = "bar"
+anchor = "top"
+rect = [560, 118, 330, 10]
+colors = [[70, 172, 2], [130, 200, 20], [190, 215, 30]]
+tolerance = 40
+min_share = 0.25
+when = "hud_p2_line"
+
+[[field]]
+id = "p2_drive"
+kind = "bar"
+anchor = "top"
+rect = [1030, 118, 330, 10]
+colors = [[70, 172, 2], [130, 200, 20], [190, 215, 30]]
+tolerance = 40
+min_share = 0.25
+when = "hud_p2_line"
+
+# Character names on the corner plates, matched to the roster.
+[[field]]
+id = "p1_character"
+kind = "text"
+anchor = "top_left"
+rect = [10, 27, 196, 24]
+when = "hud_p2_line"
+choices = [
+    "A.K.I.", "Akuma", "Alex", "Arjun", "Blanka", "C. Viper", "Cammy", "Chun-Li", "Dee Jay",
+    "Dhalsim", "Ed", "E. Honda", "Elena", "Guile", "Ingrid", "Jamie", "JP", "Juri", "Ken",
+    "Kimberly", "Lily", "Luke", "M. Bison", "Mai", "Manon", "Marisa", "Rashid", "Ryu",
+    "Sagat", "Terry", "Yasmine", "Zangief",
+]
+
+[[field]]
+id = "p2_character"
+kind = "text"
+anchor = "top_right"
+rect = [1714, 27, 196, 24]
+when = "hud_p2_line"
+choices = [
+    "A.K.I.", "Akuma", "Alex", "Arjun", "Blanka", "C. Viper", "Cammy", "Chun-Li", "Dee Jay",
+    "Dhalsim", "Ed", "E. Honda", "Elena", "Guile", "Ingrid", "Jamie", "JP", "Juri", "Ken",
+    "Kimberly", "Lily", "Luke", "M. Bison", "Mai", "Manon", "Marisa", "Rashid", "Ryu",
+    "Sagat", "Terry", "Yasmine", "Zangief",
+]

@@ -11,6 +11,7 @@ use serde::Deserialize;
 /// Profiles compiled into the binary, by game id.
 const BUILTIN: &[(&str, &str)] = &[
     ("fortnite", include_str!("../profiles/fortnite.toml")),
+    ("sf6", include_str!("../profiles/sf6.toml")),
     ("tekken8", include_str!("../profiles/tekken8.toml")),
 ];
 
@@ -79,9 +80,11 @@ pub struct Field {
     /// Bar fields: the bar fills up or down instead of sideways.
     #[serde(default)]
     pub vertical: bool,
-    /// Flag fields: share of the region (0–1) that must be in `colors`.
-    #[serde(default = "default_min_share")]
-    pub min_share: f32,
+    /// Flag fields: share of the region (0–1) that must be in `colors`
+    /// (default 0.3). Bar fields: share of each slice across the bar that
+    /// must be, for the slice to count as filled (default 0.5); lower it when
+    /// text is drawn over the bar.
+    pub min_share: Option<f32>,
     /// Only read this field while the field `when` (defined earlier) has a
     /// value, and is on if it is a flag. Use it for things that only show on
     /// some screens: a scoreboard, an end-of-match screen.
@@ -212,7 +215,11 @@ impl Profile {
                 FieldKind::Integer | FieldKind::Text => {}
             }
             ensure!((0.0..=1.0).contains(&field.min_score), "field '{}': min_score must be 0 to 1", field.id);
-            ensure!((0.0..=1.0).contains(&field.min_share), "field '{}': min_share must be 0 to 1", field.id);
+            ensure!(
+                field.min_share.is_none_or(|m| (0.0..=1.0).contains(&m)),
+                "field '{}': min_share must be 0 to 1",
+                field.id
+            );
             ensure!(
                 field.choices.is_empty() || field.kind == FieldKind::Text,
                 "field '{}': only text fields take `choices`",
@@ -291,10 +298,6 @@ fn default_min_score() -> f32 {
 fn default_tolerance() -> u8 {
     40
 }
-fn default_min_share() -> f32 {
-    0.3
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

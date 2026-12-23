@@ -164,13 +164,14 @@ fn read_region(
             }
         },
         FieldKind::Bar => {
-            let fill = vision::bar_fill(&crop, &field.colors, field.tolerance, field.vertical);
+            let min_share = field.min_share.unwrap_or(0.5);
+            let fill = vision::bar_fill(&crop, &field.colors, field.tolerance, field.vertical, min_share);
             read.value = Some(Value::Int((fill * 100.0).round() as i64));
             read.detail = format!("average colour {}", rgb(vision::average_color(&crop)));
         }
         FieldKind::Flag => {
             let share = vision::color_share(&crop, &field.colors, field.tolerance);
-            read.value = Some(Value::Bool(share >= field.min_share));
+            read.value = Some(Value::Bool(share >= field.min_share.unwrap_or(0.3)));
             let avg = rgb(vision::average_color(&crop));
             read.detail = format!("{:.0} % in colours, average colour {avg}", share * 100.0);
         }

@@ -33,7 +33,7 @@ pub fn color_matches(px: &Rgba<u8>, colors: &[[u8; 3]], tolerance: u8) -> bool {
 /// How full a bar is (0–1): the share of its length where most of the
 /// pixels across it are in `colors`. Counting instead of looking for the
 /// end of the fill ignores damage trails, gaps and stray pixels.
-pub fn bar_fill(crop: &RgbaImage, colors: &[[u8; 3]], tolerance: u8, vertical: bool) -> f32 {
+pub fn bar_fill(crop: &RgbaImage, colors: &[[u8; 3]], tolerance: u8, vertical: bool, min_share: f32) -> f32 {
     let (w, h) = crop.dimensions();
     let (length, across) = if vertical { (h, w) } else { (w, h) };
     if length == 0 || across == 0 {
@@ -47,7 +47,7 @@ pub fn bar_fill(crop: &RgbaImage, colors: &[[u8; 3]], tolerance: u8, vertical: b
                     color_matches(crop.get_pixel(x, y), colors, tolerance)
                 })
                 .count() as u32;
-            hits * 2 >= across
+            hits as f32 >= min_share * across as f32
         })
         .count();
     filled as f32 / length as f32
@@ -221,9 +221,9 @@ mod tests {
 
     #[test]
     fn bar_fill_counts_the_coloured_part() {
-        assert_eq!(bar_fill(&bar(63), &[YELLOW], 40, false), 0.63);
-        assert_eq!(bar_fill(&bar(0), &[YELLOW], 40, false), 0.0);
-        assert_eq!(bar_fill(&bar(100), &[YELLOW], 40, false), 1.0);
+        assert_eq!(bar_fill(&bar(63), &[YELLOW], 40, false, 0.5), 0.63);
+        assert_eq!(bar_fill(&bar(0), &[YELLOW], 40, false, 0.5), 0.0);
+        assert_eq!(bar_fill(&bar(100), &[YELLOW], 40, false, 0.5), 1.0);
         // A red damage trail after the fill doesn't count.
         let mut trail = bar(50);
         for x in 50..70 {
@@ -231,10 +231,20 @@ mod tests {
                 trail.put_pixel(x, y, Rgba([200, 30, 30, 255]));
             }
         }
-        assert_eq!(bar_fill(&trail, &[YELLOW], 40, false), 0.5);
+        assert_eq!(bar_fill(&trail, &[YELLOW], 40, false, 0.5), 0.5);
+        // Text across 6 of the 10 rows of a full bar: with a lower share per
+        // slice, the slices under the text still count.
+        let mut text = bar(100);
+        for x in 10..40 {
+            for y in 2..8 {
+                text.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+            }
+        }
+        assert_eq!(bar_fill(&text, &[YELLOW], 40, false, 0.5), 0.7);
+        assert_eq!(bar_fill(&text, &[YELLOW], 40, false, 0.25), 1.0);
         // Vertical: the same bar turned on its side.
         let tall = imageops::rotate90(&bar(25));
-        assert_eq!(bar_fill(&tall, &[YELLOW], 40, true), 0.25);
+        assert_eq!(bar_fill(&tall, &[YELLOW], 40, true, 0.5), 0.25);
     }
 
     #[test]

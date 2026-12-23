@@ -43,6 +43,7 @@ ANCHORS = {"top_left": (0, 0), "top": (0.5, 0), "top_right": (1, 0)}
 
 PROFILE = """# Profile for the made-up fighting game of scripts/make_fighter_frames.py.
 game = "fighter-demo"
+logic = "fighting"
 reference_size = [1920, 1080]
 stable_frames = 1
 

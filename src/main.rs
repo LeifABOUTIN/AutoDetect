@@ -177,7 +177,7 @@ impl Pipeline {
         let reader = setup.reader()?;
         Ok(Self {
             hud: Stabilizer::new(reader.profile.stable_frames),
-            game: games::for_game(&reader.profile.game),
+            game: games::for_profile(&reader.profile),
             out: Output::new(log)?,
             verbose: setup.verbose,
             reader,

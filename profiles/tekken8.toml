@@ -1,0 +1,144 @@
+# Tekken 8, default HUD, measured on 1920x1080 screenshots.
+#
+# Uses the fighting game logic: rounds, KO / time out, score, damage, combos.
+# Ranked and most modes are first to 3 rounds: 3 markers per side.
+game = "tekken8"
+reference_size = [1920, 1080]
+stable_frames = 2
+
+# Is the fight HUD showing? Two checks, so a cinematic (Heat Smash, Rage
+# Art), a menu or a loading screen is never read as health bars (an empty
+# bar would be a KO): the round marker sockets (dark, or lit when won), then
+# the timer digits' dark red colours. Everything else is read only then.
+# Measured: all 6 HUD screenshots pass both, none of 213 screenshots without
+# the HUD (cinematics, menus, other games) does.
+[[field]]
+id = "hud"
+kind = "flag"
+anchor = "top"
+rect = [731, 46, 80, 12]
+colors = [[31, 30, 28], [255, 255, 255], [253, 247, 178]]
+tolerance = 12
+min_share = 0.18
+
+[[field]]
+id = "timer_shown"
+kind = "flag"
+anchor = "top"
+rect = [890, 44, 136, 83]
+colors = [[76, 64, 78], [68, 50, 60], [62, 34, 42], [56, 18, 22], [48, 4, 6], [40, 0, 0]]
+tolerance = 8
+min_share = 0.18
+when = "hud"
+
+# The round timer. The digits are a dark red to grey-purple gradient with a
+# light bevel: read them by colour.
+[[field]]
+id = "timer"
+anchor = "top"
+rect = [890, 44, 136, 83]
+range = [0, 60]
+colors = [[76, 64, 78], [68, 50, 60], [62, 34, 42], [56, 18, 22], [48, 4, 6], [40, 0, 0]]
+tolerance = 10
+when = "timer_shown"
+
+# Health: the orange part of each bar. The red part (recoverable health) and
+# the dark part (lost) don't count.
+[[field]]
+id = "p1_health"
+kind = "bar"
+anchor = "top"
+rect = [198, 84, 660, 14]
+colors = [[255, 100, 45], [255, 150, 80], [255, 200, 120], [255, 245, 170]]
+tolerance = 45
+when = "timer_shown"
+
+[[field]]
+id = "p2_health"
+kind = "bar"
+anchor = "top"
+rect = [1062, 84, 660, 14]
+colors = [[255, 100, 45], [255, 150, 80], [255, 200, 120], [255, 245, 170]]
+tolerance = 45
+when = "timer_shown"
+
+# Round markers, lit white and orange for each round won, filling from the
+# timer outwards.
+[[field]]
+id = "p1_round_1"
+kind = "flag"
+anchor = "top"
+rect = [799, 46, 12, 12]
+colors = [[255, 255, 255], [255, 225, 160]]
+when = "timer_shown"
+
+[[field]]
+id = "p1_round_2"
+kind = "flag"
+anchor = "top"
+rect = [765, 46, 12, 12]
+colors = [[255, 255, 255], [255, 225, 160]]
+when = "timer_shown"
+
+[[field]]
+id = "p1_round_3"
+kind = "flag"
+anchor = "top"
+rect = [731, 46, 12, 12]
+colors = [[255, 255, 255], [255, 225, 160]]
+when = "timer_shown"
+
+[[field]]
+id = "p2_round_1"
+kind = "flag"
+anchor = "top"
+rect = [1107, 46, 12, 12]
+colors = [[255, 255, 255], [255, 225, 160]]
+when = "timer_shown"
+
+[[field]]
+id = "p2_round_2"
+kind = "flag"
+anchor = "top"
+rect = [1141, 46, 12, 12]
+colors = [[255, 255, 255], [255, 225, 160]]
+when = "timer_shown"
+
+[[field]]
+id = "p2_round_3"
+kind = "flag"
+anchor = "top"
+rect = [1175, 46, 12, 12]
+colors = [[255, 255, 255], [255, 225, 160]]
+when = "timer_shown"
+
+# Character names under the portraits, matched to the roster.
+[[field]]
+id = "p1_character"
+kind = "text"
+anchor = "top_left"
+rect = [72, 114, 250, 34]
+when = "timer_shown"
+choices = [
+    "Alisa", "Asuka", "Azucena", "Bryan", "Claudio", "Devil Jin", "Dragunov", "Feng",
+    "Hwoarang", "Jack-8", "Jin", "Jun", "Kazuya", "King", "Kuma", "Lars", "Law", "Lee",
+    "Leo", "Leroy", "Lili", "Nina", "Panda", "Paul", "Raven", "Reina", "Shaheen", "Steve",
+    "Victor", "Xiaoyu", "Yoshimitsu", "Zafina",
+    "Eddy", "Lidia", "Heihachi", "Clive", "Anna", "Fahkumram", "Armor King", "Miary Zo",
+    "Kunimitsu", "Bob", "Roger Jr.",
+]
+
+[[field]]
+id = "p2_character"
+kind = "text"
+anchor = "top_right"
+rect = [1598, 114, 250, 34]
+when = "timer_shown"
+choices = [
+    "Alisa", "Asuka", "Azucena", "Bryan", "Claudio", "Devil Jin", "Dragunov", "Feng",
+    "Hwoarang", "Jack-8", "Jin", "Jun", "Kazuya", "King", "Kuma", "Lars", "Law", "Lee",
+    "Leo", "Leroy", "Lili", "Nina", "Panda", "Paul", "Raven", "Reina", "Shaheen", "Steve",
+    "Victor", "Xiaoyu", "Yoshimitsu", "Zafina",
+    "Eddy", "Lidia", "Heihachi", "Clive", "Anna", "Fahkumram", "Armor King", "Miary Zo",
+    "Kunimitsu", "Bob", "Roger Jr.",
+]

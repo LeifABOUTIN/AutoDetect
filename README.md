@@ -9,11 +9,16 @@ stats page can use. It never touches the game: no memory reading, no
 injection. It sees what you see, the way a screen recorder does.
 
 Games are added with a profile (what to read where on screen) and,
-optionally, a bit of game logic. Fortnite has both.
+optionally, a bit of game logic.
 
-> **Status: early.** Everything is tested on generated frames only. The
-> Fortnite screen positions in `profiles/fortnite.toml` are guesses that still
-> need calibrating on real screenshots (see below).
+| Game | Profile | Logic |
+|---|---|---|
+| Fortnite | `fortnite`: positions are guesses, to calibrate | match, eliminations, damage taken |
+| Tekken 8 | `tekken8`: measured on 1080p screenshots | rounds, KO / time out, score, damage, combos |
+| any fighting game | your profile with `logic = "fighting"` | the same |
+
+> **Status: early.** Tested on generated frames and on store screenshots,
+> not yet on a live game.
 
 ## Setup (Windows)
 
@@ -55,6 +60,13 @@ colour, a good start for `colors`.
 | `bar` | how full a bar is, 0–100 | `colors` of the filled part; `vertical = true` for upright bars |
 | `flag` | on or off (a lit round marker, a screen's banner) | `colors`; `min_share` of the region in them (default 0.3) |
 
+Number and text fields can also take `colors`: the text is then the pixels
+in those colours, for text that isn't simply lighter or darker than the game
+behind it (Tekken 8's timer). Text fields can take `choices`, the only values
+they can have, such as a roster: OCR output is matched to the closest one,
+so "CHUN-L1" still gives "Chun-Li", and text far from all of them gives
+nothing.
+
 Any field can have `when = "<earlier field>"`: it is then only read while
 that field has a value (and is on, for a flag). Use a flag on something that
 only appears on one screen (a scoreboard header, the end-of-match banner) and
@@ -90,6 +102,19 @@ Stop with Ctrl+C. Events go to the console and, with `--log`, to a file:
 `t` is seconds since start. `value` events report every change of a HUD value
 (`null` when it can't be read); the others come from the game logic.
 
+Fighting games (`hud-stats run --game tekken8 --fps 8`):
+
+```json
+{"t":1.5,"event":"match_started","game":"tekken8","characters":["Eddy","Nina"]}
+{"t":1.5,"event":"round_started","round":1}
+{"t":41.0,"event":"round_ended","round":1,"winner":"p1","by":"ko","duration_s":39.5,"health":[22,0],"score":[1,0]}
+{"t":160.2,"event":"match_ended","game":"tekken8","duration_s":158.7,"characters":["Eddy","Nina"],"winner":"p1","score":[3,1],"damage_dealt":[400,262],"biggest_combo":[48,41]}
+```
+
+`by` is `ko`, `time` or `unknown` (the end was hidden, e.g. by a cinematic;
+the round markers or the health bars refilling still show who won). Damage is
+in health bar percent; a combo is hits less than a second apart.
+
 | Command | What it does |
 |---|---|
 | `monitors` | List the monitors (`--monitor N` picks one; default: primary) |
@@ -120,7 +145,12 @@ Stop with Ctrl+C. Events go to the console and, with `--log`, to a file:
 ## Adding a game
 
 1. Write `profiles/<game>.toml` with its fields (copy the Fortnite one).
-   Without game logic you still get `value` events.
+   Without game logic you still get `value` events. For a fighting game, add
+   `logic = "fighting"` and name the fields `p1_health`, `p2_health` (bars),
+   `timer`, `p1_character`, `p2_character`, and `p1_round_1`, `p1_round_2`...
+   (flags, one per round needed to win); see `profiles/tekken8.toml`. Gate
+   them with `when` on something only the fight HUD shows, so a cinematic is
+   never read as an empty health bar.
 2. For events like eliminations or match end, add `src/games/<game>.rs`,
    register it in `src/games/mod.rs`, and add the profile to `BUILTIN` in
    `src/profile.rs`.

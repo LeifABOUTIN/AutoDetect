@@ -9,13 +9,18 @@ use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
 /// Profiles compiled into the binary, by game id.
-const BUILTIN: &[(&str, &str)] = &[("fortnite", include_str!("../profiles/fortnite.toml"))];
+const BUILTIN: &[(&str, &str)] = &[
+    ("fortnite", include_str!("../profiles/fortnite.toml")),
+    ("tekken8", include_str!("../profiles/tekken8.toml")),
+];
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
-    /// Game id. Picks the game logic (see `games`).
+    /// Game id. Picks the game logic (see `games`) unless `logic` is set.
     pub game: String,
+    /// Game logic to use, for games without their own: `fighting`.
+    pub logic: Option<String>,
     /// Size of the screenshot the `rect`s were measured on.
     #[serde(default = "default_reference_size")]
     pub reference_size: [u32; 2],
@@ -64,6 +69,8 @@ pub struct Field {
     #[serde(default = "default_min_score")]
     pub min_score: f32,
     /// Bar and flag fields: colours that count as filled or lit, as [r, g, b].
+    /// Integer and text fields: the text's colours, for text that isn't
+    /// simply lighter or darker than what's behind it (replaces `threshold`).
     #[serde(default)]
     pub colors: Vec<[u8; 3]>,
     /// Bar and flag fields: how far each channel (0–255) may be from `colors`.
@@ -79,6 +86,11 @@ pub struct Field {
     /// value, and is on if it is a flag. Use it for things that only show on
     /// some screens: a scoreboard, an end-of-match screen.
     pub when: Option<String>,
+    /// Text fields: the only values the text can have (character names...).
+    /// OCR output is matched to the closest one, so small misreads still
+    /// give the right name; text too far from all of them gives no value.
+    #[serde(default)]
+    pub choices: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -201,6 +213,11 @@ impl Profile {
             }
             ensure!((0.0..=1.0).contains(&field.min_score), "field '{}': min_score must be 0 to 1", field.id);
             ensure!((0.0..=1.0).contains(&field.min_share), "field '{}': min_share must be 0 to 1", field.id);
+            ensure!(
+                field.choices.is_empty() || field.kind == FieldKind::Text,
+                "field '{}': only text fields take `choices`",
+                field.id
+            );
             if let Some(when) = &field.when {
                 // `ids` only holds the fields defined before this one.
                 ensure!(
@@ -302,8 +319,9 @@ mod tests {
 
     #[test]
     fn builtin_profiles_parse() {
-        let p = Profile::builtin("fortnite").unwrap();
-        assert_eq!(p.game, "fortnite");
+        for (game, _) in BUILTIN {
+            assert_eq!(Profile::builtin(game).unwrap().game, *game);
+        }
         assert!(Profile::builtin("nope").is_err());
     }
 

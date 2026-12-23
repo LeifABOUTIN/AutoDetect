@@ -173,7 +173,7 @@ impl Game for Fortnite {
         let Some(m) = &mut self.current else {
             // Starting values come from the HUD, so this frame needs nothing more.
             self.current = Some(Match::new(t, players_left, hud));
-            events.push(Event::MatchStarted { game: "fortnite".into() });
+            events.push(Event::MatchStarted { game: "fortnite".into(), characters: None });
             return events;
         };
 
@@ -250,7 +250,7 @@ mod tests {
     }
 
     fn started() -> Event {
-        Event::MatchStarted { game: "fortnite".into() }
+        Event::MatchStarted { game: "fortnite".into(), characters: None }
     }
 
     fn summary(event: Option<&Event>) -> &MatchSummary {

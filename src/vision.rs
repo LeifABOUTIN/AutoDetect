@@ -86,16 +86,21 @@ pub struct Binarized {
 /// else as white. HUD text is usually white with a dark outline, which makes
 /// this simple cut work well and strips the busy game background.
 pub fn binarize(crop: &RgbaImage, color: TextColor, threshold: u8) -> Binarized {
+    binarize_with(crop, |px| match color {
+        TextColor::Light => luma(px) >= threshold,
+        TextColor::Dark => luma(px) <= threshold,
+    })
+}
+
+/// Like `binarize`, with the text being the pixels for which `is_text` holds
+/// (text in given colours, for instance).
+pub fn binarize_with(crop: &RgbaImage, is_text: impl Fn(&Rgba<u8>) -> bool) -> Binarized {
     let (w, h) = crop.dimensions();
     let pad = (h / 4).max(2);
     let mut image = GrayImage::from_pixel(w + 2 * pad, h + 2 * pad, Luma([255]));
     let mut ink = 0u32;
     for (x, y, px) in crop.enumerate_pixels() {
-        let is_text = match color {
-            TextColor::Light => luma(px) >= threshold,
-            TextColor::Dark => luma(px) <= threshold,
-        };
-        if is_text {
+        if is_text(px) {
             image.put_pixel(x + pad, y + pad, Luma([0]));
             ink += 1;
         }
@@ -104,6 +109,28 @@ pub fn binarize(crop: &RgbaImage, color: TextColor, threshold: u8) -> Binarized 
         image,
         ink: ink as f32 / (w * h).max(1) as f32,
     }
+}
+
+/// Each pixel takes the majority value of its 3x3 neighbourhood: fills
+/// pinholes and removes specks and one-pixel lines. For text matched by
+/// colour, which comes out grainy where the text has a gradient.
+pub fn smooth(bin: &Binarized) -> Binarized {
+    let src = &bin.image;
+    let (w, h) = src.dimensions();
+    let ink_at = |x: i64, y: i64| x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && src.get_pixel(x as u32, y as u32).0[0] < 128;
+    let mut ink = 0u32;
+    let image = GrayImage::from_fn(w, h, |x, y| {
+        let (x, y) = (x as i64, y as i64);
+        let around = (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))).filter(|&(dx, dy)| ink_at(x + dx, y + dy)).count();
+        if around >= 5 {
+            ink += 1;
+            Luma([0])
+        } else {
+            Luma([255])
+        }
+    });
+    let before = src.pixels().filter(|p| p.0[0] < 128).count().max(1) as f32;
+    Binarized { image, ink: bin.ink * ink as f32 / before }
 }
 
 /// The box around the black (text) pixels of a binarized image. Rows and
@@ -217,6 +244,27 @@ mod tests {
         assert_eq!(color_share(&half, &[[0, 0, 255]], 40), 0.0);
         let avg = average_color(&RgbaImage::from_pixel(3, 3, Rgba([10, 20, 30, 255])));
         assert_eq!(avg, [10, 20, 30]);
+    }
+
+    #[test]
+    fn smoothing_fills_holes_and_drops_specks() {
+        // A 6x6 block with a pinhole, and a lone speck far away.
+        let mut crop = RgbaImage::from_pixel(20, 12, Rgba([0, 0, 0, 255]));
+        for y in 3..9 {
+            for x in 3..9 {
+                crop.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+            }
+        }
+        crop.put_pixel(5, 5, Rgba([0, 0, 0, 255]));
+        crop.put_pixel(16, 2, Rgba([255, 255, 255, 255]));
+        let bin = binarize(&crop, TextColor::Light, 200);
+        let smooth = smooth(&bin);
+        let pad = 3; // h / 4
+        let black = |b: &Binarized, x: u32, y: u32| b.image.get_pixel(x + pad, y + pad).0[0] == 0;
+        assert!(!black(&bin, 5, 5) && black(&smooth, 5, 5), "pinhole filled");
+        assert!(black(&bin, 16, 2) && !black(&smooth, 16, 2), "speck removed");
+        assert!(black(&smooth, 4, 4) && black(&smooth, 7, 7), "block kept");
+        assert!(smooth.ink < bin.ink * 1.1 && smooth.ink > bin.ink * 0.5);
     }
 
     #[test]

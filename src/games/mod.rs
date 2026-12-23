@@ -1,9 +1,10 @@
 //! Game logic: turns trusted HUD values into game events (match start and
 //! end, eliminations...). One module per game.
 
+pub mod fighting;
 pub mod fortnite;
 
-use crate::{events::Event, stabilizer::Change, stabilizer::Stabilizer};
+use crate::{events::Event, profile::Profile, stabilizer::Change, stabilizer::Stabilizer};
 
 pub trait Game {
     /// Called after every frame with the trusted HUD values and what just changed.
@@ -12,10 +13,12 @@ pub trait Game {
     fn finish(&mut self, t: f64) -> Vec<Event>;
 }
 
-/// The logic for a game id. Games without one still get `value` events.
-pub fn for_game(game: &str) -> Box<dyn Game> {
-    match game {
+/// The logic for a profile: its `logic`, or else its game id. Games without
+/// any still get `value` events.
+pub fn for_profile(profile: &Profile) -> Box<dyn Game> {
+    match profile.logic.as_deref().unwrap_or(&profile.game) {
         "fortnite" => Box::new(fortnite::Fortnite::default()),
+        "fighting" | "sf6" | "tekken8" => Box::new(fighting::Fighting::new(profile)),
         _ => Box::new(ValuesOnly),
     }
 }

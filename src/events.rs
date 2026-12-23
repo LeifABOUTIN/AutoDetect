@@ -16,9 +16,87 @@ use crate::reader::Value;
 pub enum Event {
     /// A HUD value changed. `value` is null when it can no longer be read.
     Value { field: String, value: Option<Value> },
-    MatchStarted { game: String },
+    MatchStarted {
+        game: String,
+        /// Fighting games: each side's character, when known.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        characters: Option<[Option<String>; 2]>,
+    },
     Elimination { total: i64, gained: i64 },
     MatchEnded(MatchSummary),
+    RoundStarted { round: u32 },
+    RoundEnded(RoundSummary),
+    #[serde(rename = "match_ended")]
+    FightEnded(FightSummary),
+}
+
+/// A side in a fighting game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    P1,
+    P2,
+}
+
+impl Side {
+    pub const BOTH: [Side; 2] = [Side::P1, Side::P2];
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    /// The prefix of this side's field ids.
+    pub fn id(self) -> &'static str {
+        match self {
+            Side::P1 => "p1",
+            Side::P2 => "p2",
+        }
+    }
+
+    pub fn other(self) -> Side {
+        match self {
+            Side::P1 => Side::P2,
+            Side::P2 => Side::P1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundEnd {
+    /// A health bar emptied.
+    Ko,
+    /// The timer ran out.
+    Time,
+    /// Only the round markers showed who won (the end itself wasn't seen).
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RoundSummary {
+    pub round: u32,
+    /// `null` for a draw.
+    pub winner: Option<Side>,
+    pub by: RoundEnd,
+    pub duration_s: f64,
+    /// Health left (0-100) of P1 and P2.
+    pub health: [i64; 2],
+    /// Rounds won by P1 and P2 so far in the match.
+    pub score: [i64; 2],
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FightSummary {
+    pub game: String,
+    pub duration_s: f64,
+    pub characters: [Option<String>; 2],
+    /// `null` when the match was left before anyone won.
+    pub winner: Option<Side>,
+    pub score: [i64; 2],
+    /// Health (0-100 per round) taken from the opponent by P1 and P2.
+    pub damage_dealt: [i64; 2],
+    /// Most damage from one combo by P1 and P2.
+    pub biggest_combo: [i64; 2],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -83,5 +161,23 @@ mod tests {
         let e = Event::Value { field: "health".into(), value: None };
         let line = serde_json::to_string(&Record { t: 0.0, event: &e }).unwrap();
         assert_eq!(line, r#"{"t":0.0,"event":"value","field":"health","value":null}"#);
+
+        let e = Event::MatchStarted { game: "fortnite".into(), characters: None };
+        let line = serde_json::to_string(&Record { t: 0.0, event: &e }).unwrap();
+        assert_eq!(line, r#"{"t":0.0,"event":"match_started","game":"fortnite"}"#);
+
+        let e = Event::RoundEnded(RoundSummary {
+            round: 2,
+            winner: Some(Side::P2),
+            by: RoundEnd::Ko,
+            duration_s: 41.5,
+            health: [0, 35],
+            score: [1, 1],
+        });
+        let line = serde_json::to_string(&Record { t: 9.0, event: &e }).unwrap();
+        assert_eq!(
+            line,
+            r#"{"t":9.0,"event":"round_ended","round":2,"winner":"p2","by":"ko","duration_s":41.5,"health":[0,35],"score":[1,1]}"#
+        );
     }
 }

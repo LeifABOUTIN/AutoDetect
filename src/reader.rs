@@ -132,11 +132,16 @@ fn read_region(
     match field.kind {
         FieldKind::Integer | FieldKind::Text => {
             let ocr = ocr.ok_or_else(|| anyhow::anyhow!("OCR models not loaded"))?;
-            let bin = vision::binarize(&crop, field.text_color, field.threshold);
+            let bin = if field.colors.is_empty() {
+                vision::binarize(&crop, field.text_color, field.threshold)
+            } else {
+                let bin = vision::binarize_with(&crop, |px| vision::color_matches(px, &field.colors, field.tolerance));
+                vision::smooth(&bin)
+            };
             let mut raw = String::new();
             if (MIN_INK..=MAX_INK).contains(&bin.ink) {
                 raw = ocr.read(&bin.image, field.kind == FieldKind::Integer, field.detect)?;
-                read.value = parse_value(field.kind, &raw, field.range);
+                read.value = parse_value(field, &raw);
             }
             read.detail = format!("ocr {raw:?}, text pixels {:.0} %", bin.ink * 100.0);
             read.binarized = Some(bin.image);
@@ -179,9 +184,10 @@ fn rgb([r, g, b]: [u8; 3]) -> String {
 }
 
 /// Turns OCR output into a value. Integers use the first run of digits, so
-/// "75/100" gives 75; values outside `range` count as misreads.
-pub fn parse_value(kind: FieldKind, raw: &str, range: Option<[i64; 2]>) -> Option<Value> {
-    match kind {
+/// "75/100" gives 75; values outside `range` count as misreads. Text with
+/// `choices` becomes the closest choice.
+pub fn parse_value(field: &Field, raw: &str) -> Option<Value> {
+    match field.kind {
         FieldKind::Integer => {
             let digits: String = raw
                 .chars()
@@ -189,11 +195,12 @@ pub fn parse_value(kind: FieldKind, raw: &str, range: Option<[i64; 2]>) -> Optio
                 .take_while(|c| c.is_ascii_digit())
                 .collect();
             let n: i64 = digits.parse().ok()?;
-            match range {
+            match field.range {
                 Some([lo, hi]) if n < lo || n > hi => None,
                 _ => Some(Value::Int(n)),
             }
         }
+        FieldKind::Text if !field.choices.is_empty() => closest(raw, &field.choices).map(|c| Value::Text(c.clone())),
         FieldKind::Text => {
             let text = raw.trim();
             (!text.is_empty()).then(|| Value::Text(text.to_string()))
@@ -202,29 +209,84 @@ pub fn parse_value(kind: FieldKind, raw: &str, range: Option<[i64; 2]>) -> Optio
     }
 }
 
+/// The choice closest to `raw`, ignoring case, spaces and punctuation, if at
+/// most a third of its letters differ.
+fn closest<'a>(raw: &str, choices: &'a [String]) -> Option<&'a String> {
+    let key = |s: &str| -> Vec<char> { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let got = key(raw);
+    if got.is_empty() {
+        return None;
+    }
+    choices
+        .iter()
+        .map(|choice| {
+            let want = key(choice);
+            (edit_distance(&got, &want), want.len(), choice)
+        })
+        .filter(|&(distance, len, _)| distance * 3 <= len)
+        .min_by_key(|&(distance, _, _)| distance)
+        .map(|(_, _, choice)| choice)
+}
+
+/// Letters to insert, delete or replace to turn `a` into `b`.
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let replaced = diagonal + usize::from(ca != cb);
+            diagonal = row[j + 1];
+            row[j + 1] = replaced.min(row[j] + 1).min(diagonal + 1);
+        }
+    }
+    row[b.len()]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn field(toml: &str) -> Field {
+        let profile = Profile::parse(&format!("game = \"x\"\n[[field]]\nid = \"f\"\nrect = [0, 0, 1, 1]\n{toml}")).unwrap();
+        profile.fields[0].clone()
+    }
+
     #[test]
     fn parses_integers() {
-        let int = |raw, range| parse_value(FieldKind::Integer, raw, range);
-        assert_eq!(int("87", None), Some(Value::Int(87)));
-        assert_eq!(int("75/100", None), Some(Value::Int(75)));
-        assert_eq!(int("/ 42", None), Some(Value::Int(42)));
-        assert_eq!(int("", None), None);
-        assert_eq!(int("/", None), None);
-        assert_eq!(int("101", Some([0, 100])), None);
-        assert_eq!(int("100", Some([0, 100])), Some(Value::Int(100)));
-        assert_eq!(int("99999999999999999999999", None), None);
+        let any = field("");
+        let pct = field("range = [0, 100]");
+        let int = |f: &Field, raw| parse_value(f, raw);
+        assert_eq!(int(&any, "87"), Some(Value::Int(87)));
+        assert_eq!(int(&any, "75/100"), Some(Value::Int(75)));
+        assert_eq!(int(&any, "/ 42"), Some(Value::Int(42)));
+        assert_eq!(int(&any, ""), None);
+        assert_eq!(int(&any, "/"), None);
+        assert_eq!(int(&pct, "101"), None);
+        assert_eq!(int(&pct, "100"), Some(Value::Int(100)));
+        assert_eq!(int(&any, "99999999999999999999999"), None);
     }
 
     #[test]
     fn parses_text() {
-        assert_eq!(
-            parse_value(FieldKind::Text, " Victory Royale ", None),
-            Some(Value::Text("Victory Royale".into()))
-        );
-        assert_eq!(parse_value(FieldKind::Text, "  ", None), None);
+        let text = field("kind = \"text\"");
+        assert_eq!(parse_value(&text, " Victory Royale "), Some(Value::Text("Victory Royale".into())));
+        assert_eq!(parse_value(&text, "  "), None);
+    }
+
+    #[test]
+    fn snaps_text_to_the_closest_choice() {
+        let names = field("kind = \"text\"\nchoices = [\"Ryu\", \"Ken\", \"Chun-Li\", \"Dee Jay\", \"M. Bison\", \"JP\"]");
+        let read = |raw| parse_value(&names, raw).map(|v| v.to_string());
+        assert_eq!(read("RYU").as_deref(), Some("\"Ryu\""));
+        assert_eq!(read("CHUNLI").as_deref(), Some("\"Chun-Li\""));
+        assert_eq!(read("CHUN-L1").as_deref(), Some("\"Chun-Li\""));
+        assert_eq!(read("DEEJAY").as_deref(), Some("\"Dee Jay\""));
+        assert_eq!(read("M.BIS0N").as_deref(), Some("\"M. Bison\""));
+        assert_eq!(read("JP").as_deref(), Some("\"JP\""));
+        // Too far from every name: no value rather than a wrong one.
+        assert_eq!(read("KO"), None);
+        assert_eq!(read("ROUND 1"), None);
+        assert_eq!(read(""), None);
     }
 }

@@ -166,7 +166,7 @@ fn read_region(
             }
             _ => {
                 let dir = icons.map_or_else(Default::default, |s| s.dir.display().to_string());
-                read.detail = format!("no reference images in {dir}; add some with `hud-stats label`");
+                read.detail = format!("no reference images in {dir}; add some with `autodetect label`");
             }
         },
         FieldKind::Bar => {

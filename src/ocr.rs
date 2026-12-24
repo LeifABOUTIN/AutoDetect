@@ -88,8 +88,8 @@ pub fn models_dir(explicit: Option<&Path>) -> Result<PathBuf> {
     if let Some(dir) = explicit {
         ensure!(
             has_models(dir),
-            "no OCR models in {}: download them there with the Download button of hud-stats-gui, \
-             or `hud-stats download-models --to {}`",
+            "no OCR models in {}: download them there with the Download button of autodetect-gui, \
+             or `autodetect download-models --to {}`",
             dir.display(),
             dir.display()
         );
@@ -100,7 +100,7 @@ pub fn models_dir(explicit: Option<&Path>) -> Result<PathBuf> {
         candidates.push(exe_dir.join("models"));
     }
     candidates.into_iter().find(|dir| has_models(dir)).context(
-        "OCR models not found. Download them with the Download button of hud-stats-gui, \
-             `hud-stats download-models`, or pass --models <folder>",
+        "OCR models not found. Download them with the Download button of autodetect-gui, \
+             `autodetect download-models`, or pass --models <folder>",
     )
 }

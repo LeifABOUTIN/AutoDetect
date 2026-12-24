@@ -15,13 +15,13 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use eframe::egui;
-use hud_stats::{
+use autodetect::{
     events::{self, Event},
     layout::Layout,
     pipeline::{self, Pipeline, ViewFrame},
     profile::Profile,
 };
+use eframe::egui;
 use image::RgbaImage;
 use xcap::Monitor;
 

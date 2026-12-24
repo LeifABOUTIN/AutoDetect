@@ -8,7 +8,7 @@ Writes into OUT:
   frames/expected.jsonl what each frame shows, for scripts/check_readings.py
 
     python3 scripts/make_fighter_frames.py demo --size 2560x1440
-    hud-stats replay demo/frames --profile demo/profile.toml -v 2>&1 >/dev/null \\
+    autodetect replay demo/frames --profile demo/profile.toml -v 2>&1 >/dev/null \\
         | python3 scripts/check_readings.py demo/frames/expected.jsonl
 
 Needs Pillow (pip install pillow).

@@ -1,22 +1,22 @@
 [package]
-name = "hud-stats"
+name = "autodetect"
 version = "0.1.0"
 edition = "2024"
 description = "Reads a game's HUD from the screen (OCR) and turns it into events and match stats."
 
 [features]
 default = ["gui"]
-# The hud-stats-gui window.
+# The autodetect-gui window.
 gui = ["dep:eframe", "dep:rfd"]
 # Capture with Windows Graphics Capture instead of GDI (Windows only).
 wgc = ["xcap/wgc"]
 
 [[bin]]
-name = "hud-stats"
+name = "autodetect"
 path = "src/main.rs"
 
 [[bin]]
-name = "hud-stats-gui"
+name = "autodetect-gui"
 path = "src/gui/main.rs"
 required-features = ["gui"]
 

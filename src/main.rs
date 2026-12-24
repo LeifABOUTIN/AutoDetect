@@ -1,4 +1,4 @@
-//! hud-stats: reads a game's HUD from the screen and turns it into events
+//! AutoDetect: reads a game's HUD from the screen and turns it into events
 //! and match stats. See README.md.
 
 use std::{
@@ -17,7 +17,7 @@ use clap::{Args, Parser, Subcommand};
 use image::{Rgba, RgbaImage};
 use xcap::Monitor;
 
-use hud_stats::{
+use autodetect::{
     events::Output,
     layout::{self, Layout},
     models,
@@ -160,7 +160,7 @@ impl Screen {
             Some(i) => i,
             None => monitors.iter().position(|m| m.is_primary().unwrap_or(false)).unwrap_or(0),
         };
-        monitors.into_iter().nth(index).with_context(|| format!("no monitor {index}; see `hud-stats monitors`"))
+        monitors.into_iter().nth(index).with_context(|| format!("no monitor {index}; see `autodetect monitors`"))
     }
 }
 

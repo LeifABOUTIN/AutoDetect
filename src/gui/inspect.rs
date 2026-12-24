@@ -3,12 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use eframe::egui;
-use hud_stats::{
+use autodetect::{
     layout::Layout,
     pipeline,
     profile::{PixelRect, Profile},
 };
+use eframe::egui;
 use image::{DynamicImage, GrayImage, RgbaImage};
 
 pub struct Field {

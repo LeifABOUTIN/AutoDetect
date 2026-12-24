@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes fake HUD frames from a profile, to test hud-stats without the game.
+"""Makes fake HUD frames from a profile, to test AutoDetect without the game.
 
 Draws each field's value as white text with a dark outline over a busy,
 colourful background, where the profile says the field is. The frames act
@@ -7,11 +7,11 @@ out a short match: lobby, a match (players dropping, eliminations, damage,
 one misread-looking frame), then the lobby again for long enough to end it.
 
     python3 scripts/make_test_frames.py profiles/fortnite.toml frames
-    hud-stats replay frames --fps 2
+    autodetect replay frames --fps 2
 
 frames/expected.jsonl lists what each frame shows, for scripts/check_readings.py:
 
-    hud-stats replay frames -v 2>&1 >/dev/null | python3 scripts/check_readings.py frames/expected.jsonl
+    autodetect replay frames -v 2>&1 >/dev/null | python3 scripts/check_readings.py frames/expected.jsonl
 
 Needs Pillow (pip install pillow).
 """
@@ -50,7 +50,7 @@ SCRIPT = [
     (4, {"players_left": 52, "eliminations": 3, "health": 100, "shield": 0}),
     (46, LOBBY),
 ]
-# What hud-stats should report for SCRIPT.
+# What AutoDetect should report for SCRIPT.
 EXPECTED = {"eliminations": 3, "players_left_at_end": 52, "damage_taken": 30 + 20 + 38}
 
 

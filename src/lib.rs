@@ -1,6 +1,6 @@
-//! hud-stats: reads a game's HUD from the screen and turns it into events
-//! and match stats. Used by the `hud-stats` command line and the
-//! `hud-stats-gui` window. See README.md.
+//! AutoDetect: reads a game's HUD from the screen and turns it into events
+//! and match stats. Used by the `autodetect` command line and the
+//! `autodetect-gui` window. See README.md.
 
 pub mod events;
 pub mod games;

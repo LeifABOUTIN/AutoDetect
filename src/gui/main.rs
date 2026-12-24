@@ -1,4 +1,4 @@
-//! hud-stats-gui: the window version of hud-stats. Pick a game, press
+//! autodetect-gui: the window version of AutoDetect. Pick a game, press
 //! Start, and follow what it reads; or check a screenshot region by region.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -13,15 +13,15 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use eframe::egui::{
-    self, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
-};
-use hud_stats::{
+use autodetect::{
     events::{self, Event},
     layout::Layout,
     models, ocr,
     pipeline::ViewFrame,
     profile::{PixelRect, Profile},
+};
+use eframe::egui::{
+    self, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
 };
 use serde::{Deserialize, Serialize};
 
@@ -41,12 +41,12 @@ const MAX_EVENTS: usize = 5000;
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("hud-stats")
+            .with_title("AutoDetect")
             .with_inner_size([1280.0, 820.0])
             .with_min_inner_size([900.0, 560.0]),
         ..Default::default()
     };
-    eframe::run_native("hud-stats", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+    eframe::run_native("AutoDetect", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
 }
 
 /// What the window remembers between launches.
@@ -427,7 +427,7 @@ impl App {
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.heading("hud-stats");
+            ui.heading("AutoDetect");
             ui.separator();
             let running = self.worker.is_some();
             if running {
@@ -620,7 +620,7 @@ impl App {
                     ui.label("Waiting for the first frame...");
                 });
             } else {
-                ui.label("Pick a game on the left and press Start. hud-stats then reads the game's HUD a few times a second:");
+                ui.label("Pick a game on the left and press Start. AutoDetect then reads the game's HUD a few times a second:");
                 ui.label("you'll see what it reads here, with the regions it looks at, and the match events below.");
                 ui.add_space(8.0);
                 ui.label("Not reading what you expect? Check a screenshot in the Check tab, region by region.");
@@ -772,7 +772,7 @@ impl App {
         let Some(shown) = &self.check.shown else {
             if self.check.path.is_none() {
                 ui.add_space(20.0);
-                ui.label("Open or take a screenshot of the game to see what hud-stats reads on it.");
+                ui.label("Open or take a screenshot of the game to see what AutoDetect reads on it.");
             }
             return;
         };

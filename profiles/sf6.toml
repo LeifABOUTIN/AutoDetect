@@ -1,6 +1,6 @@
 # Street Fighter 6, default battle HUD, measured at 1920x1080 on one
 # screenshot (both bars nearly full). Check it on your own screenshots with
-# `hud-stats test`, especially the health bars at low health.
+# `autodetect test`, especially the health bars at low health.
 #
 # Uses the fighting game logic: rounds, KO / time out, score, damage, combos.
 # Matches are first to 2 rounds. The round icons next to the timer (V, P,

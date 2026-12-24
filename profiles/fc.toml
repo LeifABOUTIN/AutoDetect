@@ -1,7 +1,7 @@
 # EA Sports FC, the game's own scoreboard (FC 26): Ultimate Team, Rush,
 # online and unlicensed competitions. Measured at 1920x1080 on gameplay
 # frames from the official FC 26 trailer, not yet on a screenshot of the
-# game itself: check it with the window's Check tab or `hud-stats test`.
+# game itself: check it with the window's Check tab or `autodetect test`.
 #
 # At the top left: a green box with the FC logo, then a white box with the
 # home team (top row) and the away team, each with its crest and score, and

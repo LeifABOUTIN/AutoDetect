@@ -7,7 +7,7 @@ each view shows, for scripts/check_readings.py.
 
     python3 scripts/make_test_frames.py profiles/fortnite.toml frames
     python3 scripts/make_split_frames.py frames grid --split 4
-    hud-stats replay grid --split 4 --fps 2 -v 2>&1 >/dev/null | grep '] pov2 ' \\
+    autodetect replay grid --split 4 --fps 2 -v 2>&1 >/dev/null | grep '] pov2 ' \\
         | python3 scripts/check_readings.py grid/expected_pov2.jsonl
 
 Needs Pillow (pip install pillow).
@@ -21,7 +21,7 @@ from PIL import Image
 
 
 def views(split, size):
-    """Same layout as hud-stats --split: 16:9 views centred in each part."""
+    """Same layout as autodetect --split: 16:9 views centred in each part."""
     w, h = size
     if split == 2:
         cells = [(0, 0, w // 2, h), (w // 2, 0, w - w // 2, h)]

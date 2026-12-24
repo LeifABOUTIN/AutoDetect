@@ -225,6 +225,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "autodetect"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "ctrlc",
+ "eframe",
+ "image",
+ "ocrs",
+ "rfd",
+ "rten",
+ "rten-imageproc",
+ "rustls",
+ "serde",
+ "serde_json",
+ "toml",
+ "ureq",
+ "xcap",
+]
+
+[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1308,27 +1329,6 @@ name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
-
-[[package]]
-name = "hud-stats"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "ctrlc",
- "eframe",
- "image",
- "ocrs",
- "rfd",
- "rten",
- "rten-imageproc",
- "rustls",
- "serde",
- "serde_json",
- "toml",
- "ureq",
- "xcap",
-]
 
 [[package]]
 name = "icu_collections"

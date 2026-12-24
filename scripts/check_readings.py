@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Compares `hud-stats replay -v` readings (on stdin) with an expected.jsonl
+"""Compares `autodetect replay -v` readings (on stdin) with an expected.jsonl
 written by the frame scripts, and lists every difference.
 
-    hud-stats replay frames -v 2>&1 >/dev/null | python3 scripts/check_readings.py frames/expected.jsonl
+    autodetect replay frames -v 2>&1 >/dev/null | python3 scripts/check_readings.py frames/expected.jsonl
 
 Fields listed in an entry's "approx" may be off by 1 (bar edges).
 """

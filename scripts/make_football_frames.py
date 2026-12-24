@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Makes fake EA Sports FC frames from a profile, to test hud-stats without
+"""Makes fake EA Sports FC frames from a profile, to test AutoDetect without
 the game: a scoreboard (clock, teams, scores) where the profile says, over a
 pitch. The frames act out a match: the menu, kick-off, a goal and its replay
 (no scoreboard), a one-frame misread, half time, two more goals, full time.
 
     python3 scripts/make_football_frames.py profiles/fc.toml fc-frames
-    hud-stats replay fc-frames --game fc --fps 2
+    autodetect replay fc-frames --game fc --fps 2
 
 fc-frames/expected.jsonl lists what each frame shows, for check_readings.py:
 
-    hud-stats replay fc-frames --game fc --fps 2 -v 2>&1 >/dev/null | python3 scripts/check_readings.py fc-frames/expected.jsonl
+    autodetect replay fc-frames --game fc --fps 2 -v 2>&1 >/dev/null | python3 scripts/check_readings.py fc-frames/expected.jsonl
 
 Needs Pillow (pip install pillow).
 """

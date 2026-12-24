@@ -1,4 +1,4 @@
-# Fortnite HUD layout for hud-stats.
+# Fortnite HUD layout for AutoDetect.
 #
 # Every `rect` is [x, y, width, height] in pixels, measured on a screenshot of
 # `reference_size`. For other resolutions and HUD scales the app moves and
@@ -6,7 +6,7 @@
 #
 # !! These positions are rough guesses for the default HUD layout. Calibrate
 # !! them on a screenshot of your own game:
-# !!     hud-stats test screenshot.png --profile profiles/fortnite.toml
+# !!     autodetect test screenshot.png --profile profiles/fortnite.toml
 # !! then open debug/regions.png and adjust the numbers below.
 #
 # Make each region wide enough for the largest value ("100") and keep the

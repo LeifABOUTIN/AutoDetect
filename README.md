@@ -1,4 +1,4 @@
-# hud-stats
+# AutoDetect
 
 Reads a game's HUD from the screen and turns it into events and match stats.
 
@@ -27,15 +27,15 @@ optionally, a bit of game logic.
 
 1. Build: install Rust from <https://rustup.rs>, then in this folder run
    `cargo build --release`. This makes two programs in `target\release`:
-   `hud-stats-gui.exe`, the window, and `hud-stats.exe`, the command line.
+   `autodetect-gui.exe`, the window, and `autodetect.exe`, the command line.
 2. Download the OCR models (about 12 MB), once: the window has a
-   **Download** button, or run `hud-stats download-models`.
+   **Download** button, or run `autodetect download-models`.
 3. Set the game to **windowed fullscreen** (borderless). Exclusive
    fullscreen can show up black in screenshots.
 
 ## The window
 
-`hud-stats-gui` does everything without a terminal:
+`autodetect-gui` does everything without a terminal:
 
 - **Setup** (left): the game, the monitor (or a folder of recorded frames),
   how many players' views the screen shows, the reading rate, and where to
@@ -52,7 +52,7 @@ optionally, a bit of game logic.
   calibrate by editing `rect`s and watching.
 
 Drop a screenshot, a profile (`.toml`) or a folder of frames on the window,
-or on `hud-stats-gui.exe`, to open it.
+or on `autodetect-gui.exe`, to open it.
 
 ## Calibrate the regions
 
@@ -62,9 +62,9 @@ Every value is read from a rectangle on screen. The ones in
 The easiest way is the window's **Check a screenshot** tab, with a copy of
 the profile chosen as **Profile file**. On the command line:
 
-1. Take a screenshot in a match: run `hud-stats snap --delay 5 -o shot.png`
+1. Take a screenshot in a match: run `autodetect snap --delay 5 -o shot.png`
    and switch back to the game within 5 seconds (or use `Win + PrtScn`).
-2. Check it: `hud-stats test shot.png --profile profiles\fortnite.toml`
+2. Check it: `autodetect test shot.png --profile profiles\fortnite.toml`
 3. Open `debug\regions.png`: each region is outlined, green when a value was
    read, red when not. `debug\<field>.bin.png` shows exactly what the OCR saw.
 
@@ -113,7 +113,7 @@ To make the reference images of an icon field, take screenshots showing each
 character, then save the field's region as a named reference:
 
 ```
-hud-stats label shot.png p1_character Ryu --profile profiles\mygame.toml
+autodetect label shot.png p1_character Ryu --profile profiles\mygame.toml
 ```
 
 `test` shows the best match and its score (1.0 = identical); matches below
@@ -124,7 +124,7 @@ fighting game with portraits, health bars, a timer and round markers.
 ## Run
 
 ```
-hud-stats run --profile profiles\fortnite.toml --log matches.jsonl
+autodetect run --profile profiles\fortnite.toml --log matches.jsonl
 ```
 
 Stop with Ctrl+C. Events go to the console and, with `--log`, to a file:
@@ -139,7 +139,7 @@ Stop with Ctrl+C. Events go to the console and, with `--log`, to a file:
 `t` is seconds since start. `value` events report every change of a HUD value
 (`null` when it can't be read); the others come from the game logic.
 
-Fighting games (`hud-stats run --game tekken8 --fps 8`):
+Fighting games (`autodetect run --game tekken8 --fps 8`):
 
 ```json
 {"t":1.5,"event":"match_started","game":"tekken8","characters":["Eddy","Nina"]}
@@ -152,7 +152,7 @@ Fighting games (`hud-stats run --game tekken8 --fps 8`):
 the round markers or the health bars refilling still show who won). Damage is
 in health bar percent; a combo is hits less than a second apart.
 
-EA Sports FC (`hud-stats run --game fc`):
+EA Sports FC (`autodetect run --game fc`):
 
 ```json
 {"t":3.5,"event":"match_started","game":"fc","teams":["RMA","FCB"]}
@@ -191,9 +191,9 @@ On an observer or production PC that shows the players' views side by side
 own match, rounds and stats:
 
 ```
-hud-stats run --game fortnite --split 4     # 2x2 grid
-hud-stats run --game fortnite --split 2     # two views side by side
-hud-stats run --game fortnite --view 0,0,1280,720 --view 1280,0,640,360   # any layout
+autodetect run --game fortnite --split 4     # 2x2 grid
+autodetect run --game fortnite --split 2     # two views side by side
+autodetect run --game fortnite --view 0,0,1280,720 --view 1280,0,640,360   # any layout
 ```
 
 Split views keep the game's 16:9 shape, centred in their half or quarter of
@@ -252,14 +252,14 @@ and don't need this.
 
 Two scripts draw fake HUD frames (with Pillow) at any resolution, along with
 an `expected.jsonl` of what each frame shows; `check_readings.py` compares
-that with what hud-stats read:
+that with what AutoDetect read:
 
 ```
 python scripts/make_test_frames.py profiles/fortnite.toml frames --size 2560x1440
-hud-stats replay frames --fps 2 -v 2>&1 >/dev/null | python scripts/check_readings.py frames/expected.jsonl
+autodetect replay frames --fps 2 -v 2>&1 >/dev/null | python scripts/check_readings.py frames/expected.jsonl
 
 python scripts/make_fighter_frames.py demo --size 1280x720
-hud-stats replay demo/frames --profile demo/profile.toml -v 2>&1 >/dev/null | python scripts/check_readings.py demo/frames/expected.jsonl
+autodetect replay demo/frames --profile demo/profile.toml -v 2>&1 >/dev/null | python scripts/check_readings.py demo/frames/expected.jsonl
 ```
 
 `make_football_frames.py profiles/fc.toml fc-frames` does the same for EA
@@ -270,7 +270,7 @@ into 2 or 4 views, each a few frames behind the previous one:
 
 ```
 python scripts/make_split_frames.py frames grid --split 4
-hud-stats replay grid --split 4 --fps 2 -v 2>&1 >/dev/null | grep "] pov2 " | python scripts/check_readings.py grid/expected_pov2.jsonl
+autodetect replay grid --split 4 --fps 2 -v 2>&1 >/dev/null | grep "] pov2 " | python scripts/check_readings.py grid/expected_pov2.jsonl
 ```
 
 `cargo test` runs the unit tests.

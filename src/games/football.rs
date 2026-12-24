@@ -9,8 +9,8 @@
 //! read (both scores and the clock). It ends when the scoreboard has been gone
 //! for `END_AFTER_FULL_TIME_S` once the clock reached 90:00 (the full-time
 //! screen), for `LEFT_AFTER_S` at any other time (the match was left; half
-//! time menus can be long), when the clock goes back to the start (a new
-//! match), or when reading stops.
+//! time menus can be long), when the clock goes back to the start or other
+//! teams show for `CONFIRM_S` (a new match), or when reading stops.
 //!
 //! Misreads: a score only counts while the clock can be read too (the
 //! scoreboard is really there, not a replay or a cinematic). One goal more
@@ -56,6 +56,8 @@ struct Match {
     seen_at: f64,
     score_doubt: [Option<Doubt>; 2],
     clock_doubt: Option<ClockDoubt>,
+    /// Other team names read, and since when.
+    team_doubt: Option<([String; 2], f64)>,
 }
 
 /// Clock readings that disagree with the believed clock but agree with each
@@ -107,6 +109,7 @@ impl Football {
             seen_at: t,
             score_doubt: [None, None],
             clock_doubt: None,
+            team_doubt: None,
         });
         Event::MatchStarted { game: self.game.clone(), characters: None, teams: Some(teams) }
     }
@@ -157,8 +160,27 @@ impl Game for Football {
             return events;
         };
         m.seen_at = t;
-        for (known, read) in m.teams.iter_mut().zip(teams) {
-            if read.is_some() {
+
+        // Other teams: another match, once they last. Until then the
+        // scoreboard is someone else's, so it changes nothing here.
+        if let ([Some(home), Some(away)], [Some(h), Some(a)]) = (&teams, &m.teams)
+            && (home != h || away != a)
+        {
+            let read = [home.clone(), away.clone()];
+            match &m.team_doubt {
+                Some((pair, since)) if *pair == read => {
+                    if t - since >= CONFIRM_S {
+                        events.extend(self.end());
+                        events.push(self.start(t, score, reading, teams));
+                    }
+                }
+                _ => m.team_doubt = Some((read, t)),
+            }
+            return events;
+        }
+        m.team_doubt = None;
+        for (known, read) in m.teams.iter_mut().zip(teams.clone()) {
+            if known.is_none() {
                 *known = read;
             }
         }
@@ -181,7 +203,6 @@ impl Game for Football {
             m.clock_doubt = None;
             if reading < NEW_MATCH_BELOW_S && m.max_clock >= NEW_MATCH_AFTER_S {
                 events.extend(self.end());
-                let teams = [team(hud, "home_team"), team(hud, "away_team")];
                 events.push(self.start(t, score, reading, teams));
                 return events;
             }
@@ -240,18 +261,27 @@ mod tests {
     /// Plays frames of (clock, home score, away score), `None` for no
     /// scoreboard, one a second; returns the events.
     fn play(frames: &[Option<(i64, i64, i64)>]) -> Vec<(f64, Event)> {
+        let frames: Vec<_> = frames.iter().map(|f| f.map(|(c, h, a)| (c, h, a, "RMA", "fcb"))).collect();
+        play_teams(&frames)
+    }
+
+    /// A frame for `play_teams`: clock, scores and team names.
+    type Frame<'a> = Option<(i64, i64, i64, &'a str, &'a str)>;
+
+    /// Like `play`, with the team names on each frame.
+    fn play_teams(frames: &[Frame]) -> Vec<(f64, Event)> {
         let mut game = Football::new("fc");
         let mut hud = Stabilizer::new(1);
         let mut out = Vec::new();
         let mut t = 0.0;
         for frame in frames {
             let values = match frame {
-                Some((c, h, a)) => vec![
+                Some((c, h, a, home, away)) => vec![
                     ("clock".to_string(), Some(Value::Int(*c))),
                     ("home_score".to_string(), Some(Value::Int(*h))),
                     ("away_score".to_string(), Some(Value::Int(*a))),
-                    ("home_team".to_string(), Some(Value::Text("RMA".into()))),
-                    ("away_team".to_string(), Some(Value::Text("fcb".into()))),
+                    ("home_team".to_string(), Some(Value::Text(home.to_string()))),
+                    ("away_team".to_string(), Some(Value::Text(away.to_string()))),
                 ],
                 None => ["clock", "home_score", "away_score", "home_team", "away_team"]
                     .map(|f| (f.to_string(), None))
@@ -367,5 +397,31 @@ mod tests {
         assert_eq!(ends[0].1, [1, 0]);
         assert_eq!(ends[1].1, [0, 0]);
         assert!(ends[1].0 < frames.len() as f64, "ended by leaving, not by finish()");
+    }
+
+    #[test]
+    fn other_teams_are_another_match() {
+        // Cut from one match to another already under way (a trailer, or
+        // switching between recordings): no goal for the score it shows.
+        let mut frames: Vec<_> = (0..20).map(|i| Some((880 + 9 * i, 0, 0, "ATM", "ROM"))).collect();
+        frames.push(Some((3358, 0, 1, "BAY", "BAV"))); // one misread frame
+        frames.extend((0..20).map(|i| Some((3358 + 9 * i, 0, 1, "BAY", "PSG"))));
+        let events = play_teams(&frames);
+        assert!(!events.iter().any(|(_, e)| matches!(e, Event::Goal { .. })), "{events:?}");
+        let starts: Vec<_> =
+            events
+                .iter()
+                .filter_map(|(t, e)| {
+                    if let Event::MatchStarted { teams: Some(t2), .. } = e { Some((*t, t2.clone())) } else { None }
+                })
+                .collect();
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[1].1, [Some("BAY".to_string()), Some("PSG".to_string())]);
+        let ends: Vec<_> =
+            events.iter().filter_map(|(_, e)| if let Event::FootballEnded(s) = e { Some(s) } else { None }).collect();
+        assert_eq!(ends.len(), 2);
+        assert_eq!(ends[0].teams, [Some("ATM".to_string()), Some("ROM".to_string())]);
+        assert_eq!((ends[0].score, ends[1].score), ([0, 0], [0, 1]));
+        assert_eq!(ends[1].winner, Some(Team::Away));
     }
 }

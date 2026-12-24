@@ -13,7 +13,8 @@ optionally, a bit of game logic.
 
 | Game | Profile | Logic |
 |---|---|---|
-| EA Sports FC (FC 25–27) | `fc`: positions are guesses, to calibrate | kick-off, goals with their minute, final score |
+| EA Sports FC | `fc`: the game's own scoreboard (FC 26), measured on trailer frames | kick-off, goals with their minute, final score |
+| EA Sports FC, Champions League | `fc-ucl`: that competition's scoreboard (FC 26, FC 27), measured on trailer frames | the same |
 | Fortnite | `fortnite`: positions are guesses, to calibrate | match, eliminations, damage taken |
 | Street Fighter 6 | `sf6`: measured on one 1080p screenshot | rounds, KO / time out, score, damage, combos |
 | Tekken 8 | `tekken8`: measured on 1080p screenshots | rounds, KO / time out, score, damage, combos |
@@ -86,6 +87,11 @@ colour, a good start for `colors`.
 | `bar` | how full a bar is, 0–100 | `colors` of the filled part; `vertical = true` for upright bars |
 | `flag` | on or off (a lit round marker, a screen's banner) | `colors`; `min_share` of the region in them (default 0.3) |
 | `clock` | a game clock ("67:12"), with OCR; the value is in seconds | |
+
+Integer fields can take `lookalikes = true`: they are then read with the
+full alphabet, and letters that look like digits count as those digits (O
+as 0, I as 1). For fonts whose 0 looks like an O, where the digit reader
+hesitates between 0, 8 and 9 (FC's scoreboard).
 
 Number and text fields can also take `colors`: the text is then the pixels
 in those colours, for text that isn't simply lighter or darker than the game
@@ -160,7 +166,13 @@ clock is on screen too, so replays and cinematics don't add any; a score that
 goes back down for good gives `goal_cancelled` (a goal ruled out). The match
 ends on the full-time screen (no scoreboard for 20 s after 90:00), after 5
 minutes without the scoreboard (the match was left), or when the clock starts
-again from 0:00. Extra time and penalties aren't followed yet.
+again from 0:00 or other teams show (another match). Extra time and penalties
+aren't followed yet.
+
+FC shows a different scoreboard for some competitions: `fc` reads the game's
+own (Ultimate Team, Rush, online, unlicensed competitions), `fc-ucl` the
+Champions League's. The Premier League, Ligue 1 and others have their own
+and aren't read yet: pick the profile for the scoreboard on screen.
 
 | Command | What it does |
 |---|---|

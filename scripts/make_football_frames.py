@@ -126,21 +126,28 @@ def main():
             clock = start
         for _ in range(frames):
             img = backgrounds[n % len(backgrounds)].copy()
-            values = {fid: None for fid in fields}
+            values = {fid: False if f.get("kind") == "flag" else None for fid, f in fields.items()}
             if shown:
                 draw = ImageDraw.Draw(img)
                 draw.rounded_rectangle([x0, y0, x1, y1], radius=(y1 - y0) // 5, fill=(18, 20, 32))
-                cx, cy, cw, ch = rects["clock"]
-                draw.rectangle([cx - 4, y0, cx + cw + 2, y1], fill=(40, 44, 70))
                 values = {
                     "clock": clock, "home_team": TEAMS[0], "away_team": TEAMS[1],
                     "home_score": score[0], "away_score": score[1],
                 }
                 texts = {"clock": clock_text(clock), "home_team": TEAMS[0], "away_team": TEAMS[1],
                          "home_score": str(score[0]), "away_score": str(score[1])}
-                for fid, text in texts.items():
+                for fid, field in fields.items():
                     x, y, w, h = rects[fid]
-                    draw.text((x + w / 2, y + h / 2), text, font=font(int(h * 0.72)), anchor="mm", fill=(250, 250, 250))
+                    if field.get("kind") == "flag":
+                        # The box the profile checks for: in its colour.
+                        draw.rectangle([x - 4, y - 4, x + w + 4, y + h + 4], fill=tuple(field["colors"][0]))
+                        values[fid] = True
+                    elif fid in texts:
+                        dark = field.get("text_color") == "dark"
+                        if dark:
+                            draw.rectangle([x, y, x + w, y + h], fill=(234, 235, 236))
+                        draw.text((x + w / 2, y + h / 2), texts[fid], font=font(int(h * 0.72)), anchor="mm",
+                                  fill=(22, 22, 40) if dark else (250, 250, 250))
             img.save(args.out / f"{n:06}.png")
             expected.write(json.dumps({"frame": n, "values": values}) + "\n")
             n += 1

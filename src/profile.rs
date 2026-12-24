@@ -11,6 +11,7 @@ use serde::Deserialize;
 /// Profiles compiled into the binary, by game id.
 const BUILTIN: &[(&str, &str)] = &[
     ("fc", include_str!("../profiles/fc.toml")),
+    ("fc-ucl", include_str!("../profiles/fc-ucl.toml")),
     ("fortnite", include_str!("../profiles/fortnite.toml")),
     ("sf6", include_str!("../profiles/sf6.toml")),
     ("tekken8", include_str!("../profiles/tekken8.toml")),
@@ -64,6 +65,12 @@ pub struct Field {
     /// than one piece of text.
     #[serde(default)]
     pub detect: bool,
+    /// Integer fields: read with the full alphabet, then take letters that
+    /// look like digits as those digits (O as 0, I as 1...). For fonts whose
+    /// digits look like letters (a round, bold 0), where the digit reader
+    /// has to guess between look-alike digits.
+    #[serde(default)]
+    pub lookalikes: bool,
     /// Icon fields: folder of reference images, one per name (`Jett.png`
     /// gives "Jett"), relative to the profile.
     pub icons: Option<PathBuf>,
@@ -229,6 +236,11 @@ impl Profile {
                 }
                 FieldKind::Integer | FieldKind::Text | FieldKind::Clock => {}
             }
+            ensure!(
+                !field.lookalikes || field.kind == FieldKind::Integer,
+                "field '{}': only integer fields take `lookalikes`",
+                field.id
+            );
             ensure!((0.0..=1.0).contains(&field.min_score), "field '{}': min_score must be 0 to 1", field.id);
             ensure!(
                 field.min_share.is_none_or(|m| (0.0..=1.0).contains(&m)),
@@ -289,7 +301,7 @@ impl Profile {
     /// True if any field needs the general (non-digit) text reader.
     pub fn has_text_fields(&self) -> bool {
         // Clocks need ':', which the digit reader doesn't have.
-        self.fields.iter().any(|f| matches!(f.kind, FieldKind::Text | FieldKind::Clock))
+        self.fields.iter().any(|f| matches!(f.kind, FieldKind::Text | FieldKind::Clock) || f.lookalikes)
     }
 
     pub fn field(&self, id: &str) -> Option<&Field> {

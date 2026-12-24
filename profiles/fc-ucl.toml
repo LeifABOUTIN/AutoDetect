@@ -1,0 +1,63 @@
+# EA Sports FC, Champions League matches: the competition's own scoreboard
+# (FC 26 and FC 27). Measured at 1920x1080 on gameplay frames from the
+# official FC 26 and FC 27 trailers, not yet on a screenshot of the game
+# itself: check it with the window's Check tab or `hud-stats test`.
+#
+# At the top left, in one row: the Champions League logo, the clock on
+# white, then on blue the home team, both scores and the away team.
+#
+# Uses the football logic, like the fc profile.
+game = "fc-ucl"
+logic = "football"
+reference_size = [1920, 1080]
+stable_frames = 2
+
+# The blue bar, above the team names: the scoreboard is on screen.
+# Everything else is read only then.
+[[field]]
+id = "scoreboard"
+kind = "flag"
+anchor = "top_left"
+rect = [300, 67, 320, 3]
+colors = [[16, 1, 135], [23, 2, 168], [10, 0, 100]]
+tolerance = 25
+min_share = 0.5
+
+# The clock is dark blue on white.
+[[field]]
+id = "clock"
+kind = "clock"
+anchor = "top_left"
+when = "scoreboard"
+rect = [146, 66, 128, 38]
+stable_frames = 1
+text_color = "dark"
+threshold = 120
+
+[[field]]
+id = "home_team"
+kind = "text"
+anchor = "top_left"
+when = "scoreboard"
+rect = [296, 66, 92, 38]
+
+[[field]]
+id = "home_score"
+anchor = "top_left"
+when = "scoreboard"
+rect = [412, 66, 46, 38]
+range = [0, 30]
+
+[[field]]
+id = "away_score"
+anchor = "top_left"
+when = "scoreboard"
+rect = [466, 66, 46, 38]
+range = [0, 30]
+
+[[field]]
+id = "away_team"
+kind = "text"
+anchor = "top_left"
+when = "scoreboard"
+rect = [540, 66, 90, 38]

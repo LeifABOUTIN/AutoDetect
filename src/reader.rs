@@ -145,7 +145,8 @@ fn read_region(
             };
             let mut raw = String::new();
             if (MIN_INK..=MAX_INK).contains(&bin.ink) {
-                raw = ocr.read(&bin.image, field.kind == FieldKind::Integer, field.detect)?;
+                let digits_only = field.kind == FieldKind::Integer && !field.lookalikes;
+                raw = ocr.read(&bin.image, digits_only, field.detect)?;
                 read.value = parse_value(field, &raw);
             }
             read.detail = format!("ocr {raw:?}, text pixels {:.0} %", bin.ink * 100.0);
@@ -190,11 +191,13 @@ fn rgb([r, g, b]: [u8; 3]) -> String {
 }
 
 /// Turns OCR output into a value. Integers use the first run of digits, so
-/// "75/100" gives 75; values outside `range` count as misreads. Text with
-/// `choices` becomes the closest choice.
+/// "75/100" gives 75 (with `lookalikes`, "1O" gives 10); values outside
+/// `range` count as misreads. Text with `choices` becomes the closest choice.
 pub fn parse_value(field: &Field, raw: &str) -> Option<Value> {
     match field.kind {
         FieldKind::Integer => {
+            let raw: String =
+                if field.lookalikes { raw.chars().map(|c| lookalike(c).unwrap_or(c)).collect() } else { raw.into() };
             let digits: String =
                 raw.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
             let n: i64 = digits.parse().ok()?;
@@ -222,14 +225,8 @@ pub fn parse_clock(raw: &str) -> Option<i64> {
         .chars()
         .filter_map(|c| match c {
             '0'..='9' => Some(c),
-            'O' | 'o' | 'D' | 'Q' => Some('0'),
-            'l' | 'I' | 'i' | '|' | '!' => Some('1'),
-            'Z' | 'z' => Some('2'),
-            'S' | 's' => Some('5'),
-            'G' => Some('6'),
-            'B' => Some('8'),
             ':' | '.' | ';' | ',' => Some(':'),
-            _ => None,
+            _ => lookalike(c),
         })
         .collect();
     let fixed = fixed.trim_matches(':');
@@ -250,6 +247,19 @@ pub fn parse_clock(raw: &str) -> Option<i64> {
     }
     let (m, s): (i64, i64) = (minutes.parse().ok()?, seconds.parse().ok()?);
     (s < 60).then_some(m * 60 + s)
+}
+
+/// The digit a letter the OCR gives for it stands for (O for 0, l for 1...).
+fn lookalike(c: char) -> Option<char> {
+    match c {
+        'O' | 'o' | 'D' | 'Q' => Some('0'),
+        'l' | 'I' | 'i' | '|' | '!' => Some('1'),
+        'Z' | 'z' => Some('2'),
+        'S' | 's' => Some('5'),
+        'G' => Some('6'),
+        'B' => Some('8'),
+        _ => None,
+    }
 }
 
 /// The choice closest to `raw`, ignoring case, spaces and punctuation, if at
@@ -317,6 +327,18 @@ mod tests {
         let text = field("kind = \"text\"");
         assert_eq!(parse_value(&text, " Victory Royale "), Some(Value::Text("Victory Royale".into())));
         assert_eq!(parse_value(&text, "  "), None);
+    }
+
+    #[test]
+    fn reads_lookalike_digits() {
+        let plain = field("");
+        let letters = field("lookalikes = true\nrange = [0, 30]");
+        assert_eq!(parse_value(&plain, "O"), None);
+        assert_eq!(parse_value(&letters, "O"), Some(Value::Int(0)));
+        assert_eq!(parse_value(&letters, "1O"), Some(Value::Int(10)));
+        assert_eq!(parse_value(&letters, "l2"), Some(Value::Int(12)));
+        assert_eq!(parse_value(&letters, "88"), None);
+        assert_eq!(parse_value(&letters, "X"), None);
     }
 
     #[test]

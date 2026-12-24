@@ -1,46 +1,80 @@
-# EA Sports FC (FC 25, 26, 27), 1080p: the scoreboard at the top left, with
-# the match clock, then the home team, both scores and the away team.
+# EA Sports FC, the game's own scoreboard (FC 26): Ultimate Team, Rush,
+# online and unlicensed competitions. Measured at 1920x1080 on gameplay
+# frames from the official FC 26 trailer, not yet on a screenshot of the
+# game itself: check it with the window's Check tab or `hud-stats test`.
 #
-# THE POSITIONS ARE GUESSES: no screenshot with the in-match HUD was
-# available to measure them. Check them on a screenshot of a match (the
-# window's Check tab, or `hud-stats test`) and fix the rects.
+# At the top left: a green box with the FC logo, then a white box with the
+# home team (top row) and the away team, each with its crest and score, and
+# the clock under it. Licensed competitions show their own scoreboard
+# instead: fc-ucl for the Champions League; the Premier League, Ligue 1 and
+# others have theirs and aren't read yet.
 #
 # Uses the football logic: kick-off, goals with their minute, goals ruled
 # out, and the final score. Team names are the scoreboard's short names.
 game = "fc"
+logic = "football"
 reference_size = [1920, 1080]
 stable_frames = 2
 
 # The match clock, in game time (a half is 45:00 on screen). It changes
 # every frame, so each reading is taken as it is (stable_frames = 1); the
 # football logic ignores readings the clock couldn't have reached.
+# The green box with the FC logo: the scoreboard is on screen. Everything
+# else is read only then.
+[[field]]
+id = "scoreboard"
+kind = "flag"
+anchor = "top_left"
+rect = [100, 87, 40, 8]
+colors = [[28, 254, 108]]
+tolerance = 30
+min_share = 0.6
+
 [[field]]
 id = "clock"
 kind = "clock"
 anchor = "top_left"
-rect = [60, 46, 96, 34]
+when = "scoreboard"
+rect = [158, 113, 104, 23]
 stable_frames = 1
 
+# Team names and scores are black on the white box. The scores' bold, round
+# 0 looks like an O, which the digit reader takes for 8 or 9 at times: they
+# are read as text, O as 0 (lookalikes).
 [[field]]
 id = "home_team"
 kind = "text"
 anchor = "top_left"
-rect = [164, 46, 76, 34]
+when = "scoreboard"
+rect = [160, 61, 63, 25]
+text_color = "dark"
+threshold = 120
 
 [[field]]
 id = "home_score"
 anchor = "top_left"
-rect = [244, 46, 36, 34]
+when = "scoreboard"
+rect = [253, 61, 38, 23]
 range = [0, 30]
-
-[[field]]
-id = "away_score"
-anchor = "top_left"
-rect = [292, 46, 36, 34]
-range = [0, 30]
+lookalikes = true
+text_color = "dark"
+threshold = 120
 
 [[field]]
 id = "away_team"
 kind = "text"
 anchor = "top_left"
-rect = [332, 46, 76, 34]
+when = "scoreboard"
+rect = [160, 87, 63, 25]
+text_color = "dark"
+threshold = 120
+
+[[field]]
+id = "away_score"
+anchor = "top_left"
+when = "scoreboard"
+rect = [253, 86, 38, 20]
+range = [0, 30]
+lookalikes = true
+text_color = "dark"
+threshold = 120

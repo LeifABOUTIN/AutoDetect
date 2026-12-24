@@ -127,6 +127,7 @@ fn game_label(id: &str) -> &str {
         "sf6" => "Street Fighter 6",
         "tekken8" => "Tekken 8",
         "fc" => "EA Sports FC",
+        "fc-ucl" => "EA Sports FC: Champions League",
         other => other,
     }
 }

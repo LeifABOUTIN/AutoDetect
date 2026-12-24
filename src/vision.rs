@@ -85,6 +85,19 @@ pub struct Binarized {
 /// Keeps the pixels on the text side of `threshold` as black and everything
 /// else as white. HUD text is usually white with a dark outline, which makes
 /// this simple cut work well and strips the busy game background.
+/// The crop scaled up (smoothly, at most 4 times) to at least `min_height`
+/// pixels, or itself when it is that tall already. Thresholding small text
+/// at its own size closes the loops of 6, 8 and 9; enlarging first keeps
+/// their shapes.
+pub fn enlarge(crop: &RgbaImage, min_height: u32) -> std::borrow::Cow<'_, RgbaImage> {
+    let (w, h) = crop.dimensions();
+    if h == 0 || h >= min_height {
+        return std::borrow::Cow::Borrowed(crop);
+    }
+    let factor = min_height.div_ceil(h).min(4);
+    std::borrow::Cow::Owned(imageops::resize(crop, w * factor, h * factor, imageops::FilterType::CatmullRom))
+}
+
 pub fn binarize(crop: &RgbaImage, color: TextColor, threshold: u8) -> Binarized {
     binarize_with(crop, |px| match color {
         TextColor::Light => luma(px) >= threshold,
@@ -182,6 +195,16 @@ pub fn outline(img: &mut RgbaImage, r: PixelRect, color: Rgba<u8>, thickness: u3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enlarges_only_small_crops() {
+        let small = RgbaImage::from_pixel(30, 12, Rgba([9, 9, 9, 255]));
+        assert_eq!(enlarge(&small, 40).dimensions(), (120, 48));
+        let tiny = RgbaImage::from_pixel(10, 3, Rgba([9, 9, 9, 255]));
+        assert_eq!(enlarge(&tiny, 40).dimensions(), (40, 12), "at most 4 times");
+        let big = RgbaImage::from_pixel(30, 40, Rgba([9, 9, 9, 255]));
+        assert!(matches!(enlarge(&big, 40), std::borrow::Cow::Borrowed(_)));
+    }
 
     #[test]
     fn binarize_keeps_light_text_as_black() {

@@ -12,6 +12,7 @@ use serde::Deserialize;
 const BUILTIN: &[(&str, &str)] = &[
     ("fc", include_str!("../profiles/fc.toml")),
     ("fc-ucl", include_str!("../profiles/fc-ucl.toml")),
+    ("tft", include_str!("../profiles/tft.toml")),
     ("fortnite", include_str!("../profiles/fortnite.toml")),
     ("sf6", include_str!("../profiles/sf6.toml")),
     ("tekken8", include_str!("../profiles/tekken8.toml")),

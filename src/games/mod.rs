@@ -4,6 +4,7 @@
 pub mod fighting;
 pub mod football;
 pub mod fortnite;
+pub mod tft;
 
 use crate::{events::Event, profile::Profile, stabilizer::Change, stabilizer::Stabilizer};
 
@@ -21,6 +22,7 @@ pub fn for_profile(profile: &Profile) -> Box<dyn Game> {
         "fortnite" => Box::new(fortnite::Fortnite::default()),
         "fighting" | "sf6" | "tekken8" => Box::new(fighting::Fighting::new(profile)),
         "football" | "fc" => Box::new(football::Football::new(&profile.game)),
+        "tft" => Box::new(tft::Tft::new(&profile.game)),
         _ => Box::new(ValuesOnly),
     }
 }

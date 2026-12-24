@@ -19,6 +19,7 @@ optionally, a bit of game logic.
 | Street Fighter 6 | `sf6`: measured on one 1080p screenshot | rounds, KO / time out, score, damage, combos |
 | Tekken 8 | `tekken8`: measured on 1080p screenshots | rounds, KO / time out, score, damage, combos |
 | any fighting game | your profile with `logic = "fighting"` | the same |
+| Teamfight Tactics | `tft`: positions are estimates, to calibrate | rounds won and lost, health lost, gold, level, streaks, rerolls, placement |
 
 > **Status: early.** Tested on generated frames and on store screenshots,
 > not yet on a live game.
@@ -174,6 +175,34 @@ own (Ultimate Team, Rush, online, unlicensed competitions), `fc-ucl` the
 Champions League's. The Premier League, Ligue 1 and others have their own
 and aren't read yet: pick the profile for the scoreboard on screen.
 
+Teamfight Tactics (`autodetect run --game tft --fps 1`):
+
+```json
+{"t":4.0,"event":"match_started","game":"tft"}
+{"t":64.0,"event":"tft_round","stage":"2-2","kind":"pvp","result":"lost","hp":96,"hp_lost":4,"gold":14,"level":4,"streak":-1,"rerolls":0}
+{"t":134.0,"event":"tft_round","stage":"3-2","kind":"pvp","result":"lost","hp":70,"hp_lost":9,"gold":32,"level":6,"streak":-2,"rerolls":2}
+{"t":204.0,"event":"match_ended","game":"tft","duration_s":199.0,"placement":4,"last_stage":"4-2","rounds_won":4,"rounds_lost":8,"hp":0,"level":8,"rerolls":2}
+```
+
+A round ends when the stage moves on (from "3-2" to "3-3"). `kind` comes
+from TFT's round layout: `carousel` (1-1 and every X-4), `pve` (1-2 to 1-4
+and every X-7) and `pvp`. A player round is `lost` when your health went
+down during it, else `won`; `streak` counts player rounds won (positive) or
+lost (negative) in a row. Your health is the highlighted row of the player
+list. A reroll is three or more shop cards changing at once, outside the
+free refresh at the start of a round. The game ends on the end screen
+("4th"), 15 s after your health reaches 0 (the placement then comes from
+the players still standing), or after 3 minutes without the stage (left).
+The stage only moves forward one round at a time; other readings must last
+3 s, and going back to stage 1 starts a new game.
+
+The `tft` profile hasn't been measured on a screenshot yet, and TFT moves its
+bottom bar (shop, gold, level) now and then: patches 18.5, 18.7 and 19.2 each
+shifted it by about 100 pixels. Calibrate it on a screenshot of your own
+game (see above) before relying on it. It reads only your own screen and
+gives no advice: nothing about other players' boards, what to buy or which
+augment to take, as Riot's rules for TFT apps require.
+
 | Command | What it does |
 |---|---|
 | `monitors` | List the monitors (`--monitor N` picks one; default: primary) |
@@ -264,6 +293,9 @@ autodetect replay demo/frames --profile demo/profile.toml -v 2>&1 >/dev/null | p
 
 `make_football_frames.py profiles/fc.toml fc-frames` does the same for EA
 Sports FC: a whole match with goals, a replay, half time and a misread.
+`make_tft_frames.py profiles/tft.toml tft-frames` plays a TFT game to a 4th
+place, with lost rounds, a win streak and two rerolls (replay it with
+`--game tft --fps 1`).
 
 For an observer screen, `make_split_frames.py` puts frames from any of them
 into 2 or 4 views, each a few frames behind the previous one:

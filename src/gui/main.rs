@@ -128,6 +128,7 @@ fn game_label(id: &str) -> &str {
         "tekken8" => "Tekken 8",
         "fc" => "EA Sports FC",
         "fc-ucl" => "EA Sports FC: Champions League",
+        "tft" => "Teamfight Tactics",
         other => other,
     }
 }
@@ -157,6 +158,8 @@ struct PovStatus {
     /// Football: the score and the goals so far ("RMA 23'").
     football: Option<[i64; 2]>,
     goals: Vec<String>,
+    /// TFT: the last round ended, as a sentence.
+    tft_round: Option<String>,
     last: Option<String>,
 }
 
@@ -178,10 +181,11 @@ impl PovStatus {
                 self.football = Some(*score);
                 self.goals.pop();
             }
+            Event::TftRound(_) => self.tft_round = Some(event.describe()),
             Event::RoundStarted { round } => self.round = Some(*round),
             Event::RoundEnded(r) => self.score = r.score,
             Event::Elimination { total, .. } => self.eliminations = Some(*total),
-            Event::MatchEnded(_) | Event::FightEnded(_) | Event::FootballEnded(_) => {
+            Event::MatchEnded(_) | Event::FightEnded(_) | Event::FootballEnded(_) | Event::TftEnded(_) => {
                 self.in_match = false;
                 self.last = Some(event.describe());
             }
@@ -204,6 +208,9 @@ impl PovStatus {
                 if !self.goals.is_empty() {
                     out.push(format!("Goals: {}", self.goals.join(", ")));
                 }
+            }
+            if let Some(round) = &self.tft_round {
+                out.push(round.clone());
             }
             if let Some(n) = self.eliminations {
                 out.push(format!("{n} elimination{}", if n == 1 { "" } else { "s" }));

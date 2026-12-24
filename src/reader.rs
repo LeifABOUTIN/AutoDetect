@@ -18,6 +18,8 @@ use crate::{
 const MIN_INK: f32 = 0.01;
 /// Above it the region is mostly bright background (sky, snow), not text.
 const MAX_INK: f32 = 0.75;
+/// Text regions shorter than this are enlarged before they are binarized.
+const MIN_TEXT_HEIGHT: u32 = 40;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
@@ -137,10 +139,11 @@ fn read_region(
     match field.kind {
         FieldKind::Integer | FieldKind::Text | FieldKind::Clock => {
             let ocr = ocr.ok_or_else(|| anyhow::anyhow!("OCR models not loaded"))?;
+            let text = vision::enlarge(&crop, MIN_TEXT_HEIGHT);
             let bin = if field.colors.is_empty() {
-                vision::binarize(&crop, field.text_color, field.threshold)
+                vision::binarize(&text, field.text_color, field.threshold)
             } else {
-                let bin = vision::binarize_with(&crop, |px| vision::color_matches(px, &field.colors, field.tolerance));
+                let bin = vision::binarize_with(&text, |px| vision::color_matches(px, &field.colors, field.tolerance));
                 vision::smooth(&bin)
             };
             let mut raw = String::new();

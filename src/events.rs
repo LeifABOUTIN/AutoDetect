@@ -54,6 +54,62 @@ pub enum Event {
     },
     #[serde(rename = "match_ended")]
     FootballEnded(FootballSummary),
+    /// TFT: a round is over (the stage moved on to the next one).
+    TftRound(TftRound),
+    #[serde(rename = "match_ended")]
+    TftEnded(TftSummary),
+}
+
+/// TFT: what a round is, from its place in the stage ("3-4" is a carousel).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TftRoundKind {
+    /// Against another player.
+    Pvp,
+    /// Against monsters (1-2 to 1-4, and each stage's last round).
+    Pve,
+    /// The shared draft.
+    Carousel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TftResult {
+    Won,
+    Lost,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TftRound {
+    /// "3-2": stage 3, round 2.
+    pub stage: String,
+    pub kind: TftRoundKind,
+    /// Player rounds: lost when your health went down, else won.
+    pub result: Option<TftResult>,
+    /// Your health when the round ended.
+    pub hp: Option<i64>,
+    pub hp_lost: i64,
+    pub gold: Option<i64>,
+    pub level: Option<i64>,
+    /// Player rounds won (positive) or lost (negative) in a row.
+    pub streak: i64,
+    /// Shop rerolls during the round.
+    pub rerolls: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TftSummary {
+    pub game: String,
+    pub duration_s: f64,
+    /// 1 to 8; `null` when the game was left before the end.
+    pub placement: Option<u32>,
+    /// The last stage read, "5-3".
+    pub last_stage: Option<String>,
+    pub rounds_won: u32,
+    pub rounds_lost: u32,
+    pub hp: Option<i64>,
+    pub level: Option<i64>,
+    pub rerolls: u32,
 }
 
 /// A football team: home (left on the scoreboard) or away.
@@ -260,6 +316,37 @@ impl Event {
                 let goals = if goals.is_empty() { String::new() } else { format!(". Goals: {}", goals.join(", ")) };
                 format!("Full time: {home} {}-{} {away}{goals}", f.score[0], f.score[1])
             }
+            Event::TftRound(r) => {
+                let what = match (r.kind, r.result) {
+                    (_, Some(TftResult::Lost)) => format!("lost, -{} HP", r.hp_lost),
+                    (_, Some(TftResult::Won)) => "won".to_string(),
+                    (TftRoundKind::Pve, None) => "monsters".to_string(),
+                    (TftRoundKind::Carousel, None) => "carousel".to_string(),
+                    (TftRoundKind::Pvp, None) => "result unknown".to_string(),
+                };
+                let mut out = format!("Round {}: {what}", r.stage);
+                if let Some(hp) = r.hp {
+                    out += &format!(" ({hp} HP)");
+                }
+                match r.streak {
+                    n if n >= 2 => out += &format!(", win streak {n}"),
+                    n if n <= -2 => out += &format!(", loss streak {}", -n),
+                    _ => {}
+                }
+                if r.rerolls > 0 {
+                    out += &format!(", {} reroll{}", r.rerolls, if r.rerolls == 1 { "" } else { "s" });
+                }
+                out
+            }
+            Event::TftEnded(g) => {
+                let place = g.placement.map_or("left before the end".to_string(), |p| format!("{} place", ordinal(p)));
+                let at = g.last_stage.as_ref().map_or(String::new(), |s| format!(" at {s}"));
+                let level = g.level.map_or(String::new(), |l| format!(", level {l}"));
+                format!(
+                    "Game over: {place}{at}{level}. Rounds won {}, lost {}, {} rerolls",
+                    g.rounds_won, g.rounds_lost, g.rerolls
+                )
+            }
             Event::FightEnded(f) => {
                 let score = format!("{}-{}", f.score[0], f.score[1]);
                 let result = match f.winner {
@@ -285,6 +372,18 @@ impl Event {
     pub fn is_value(&self) -> bool {
         matches!(self, Event::Value { .. })
     }
+}
+
+/// "1st", "2nd", "3rd", "4th"...
+fn ordinal(n: u32) -> String {
+    let suffix = match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{n}{suffix}")
 }
 
 fn name_or_unknown(name: &Option<String>) -> &str {
@@ -409,5 +508,42 @@ mod tests {
         assert_eq!(end.describe(), "Full time: RMA 2-1 FCB. Goals: RMA 17', FCB 67', RMA 88'");
         let json = serde_json::to_string(&Record { t: 9.0, pov: None, event: &end }).unwrap();
         assert!(json.starts_with(r#"{"t":9.0,"event":"match_ended","game":"fc","#), "{json}");
+    }
+
+    #[test]
+    fn tft_events() {
+        let round = Event::TftRound(TftRound {
+            stage: "3-2".into(),
+            kind: TftRoundKind::Pvp,
+            result: Some(TftResult::Lost),
+            hp: Some(64),
+            hp_lost: 7,
+            gold: Some(32),
+            level: Some(6),
+            streak: -2,
+            rerolls: 1,
+        });
+        assert_eq!(round.describe(), "Round 3-2: lost, -7 HP (64 HP), loss streak 2, 1 reroll");
+        let json = serde_json::to_string(&Record { t: 1.0, pov: None, event: &round }).unwrap();
+        assert!(
+            json.starts_with(r#"{"t":1.0,"event":"tft_round","stage":"3-2","kind":"pvp","result":"lost""#),
+            "{json}"
+        );
+        let end = Event::TftEnded(TftSummary {
+            game: "tft".into(),
+            duration_s: 1800.0,
+            placement: Some(2),
+            last_stage: Some("6-3".into()),
+            rounds_won: 9,
+            rounds_lost: 6,
+            hp: Some(0),
+            level: Some(9),
+            rerolls: 14,
+        });
+        assert_eq!(end.describe(), "Game over: 2nd place at 6-3, level 9. Rounds won 9, lost 6, 14 rerolls");
+        assert_eq!(
+            (ordinal(1), ordinal(3), ordinal(8), ordinal(11)),
+            ("1st".into(), "3rd".into(), "8th".into(), "11th".into())
+        );
     }
 }

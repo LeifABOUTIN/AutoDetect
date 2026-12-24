@@ -1,0 +1,204 @@
+# Teamfight Tactics, standard games (Normal and Ranked) on PC at 1920x1080.
+#
+# NOT MEASURED YET. These positions are estimates of the 1080p layout: no
+# screenshot of the current HUD was available. TFT also moves its bottom
+# bar (shop, gold, level) now and then: patches 18.5, 18.7 and 19.2 each
+# shifted it by about 100 pixels. Before relying on this profile, take a
+# screenshot in a game (`autodetect snap`), run `autodetect test` on it (or
+# the window's Check tab) and move the rects onto the values.
+#
+# Uses the tft logic: one event per round (won or lost, health lost, gold,
+# level, streak, rerolls), and the placement at the end. It reads only what
+# your own screen shows, and gives no advice: nothing about other players'
+# boards, what to buy or which augment to take.
+game = "tft"
+logic = "tft"
+reference_size = [1920, 1080]
+stable_frames = 2
+
+# Stage and round at the top centre, "3-2". The game is on while it can be
+# read; the logic only lets it move forward one round at a time.
+[[field]]
+id = "stage"
+kind = "text"
+anchor = "top"
+rect = [850, 4, 80, 30]
+
+# Gold, above the middle of the shop.
+[[field]]
+id = "gold"
+anchor = "bottom"
+rect = [866, 878, 56, 30]
+range = [0, 999]
+
+# "Lvl. 7" at the left above the shop. Read as text: the digit reader would
+# take the L for a 1. The logic keeps the first number.
+[[field]]
+id = "level"
+kind = "text"
+anchor = "bottom"
+rect = [300, 878, 90, 30]
+
+# The five shop cards' champion names, to count rerolls (three or more cards
+# changing at once, outside the round's free refresh). Optional.
+[[field]]
+id = "shop1"
+kind = "text"
+anchor = "bottom"
+rect = [486, 1042, 140, 28]
+
+[[field]]
+id = "shop2"
+kind = "text"
+anchor = "bottom"
+rect = [687, 1042, 140, 28]
+
+[[field]]
+id = "shop3"
+kind = "text"
+anchor = "bottom"
+rect = [888, 1042, 140, 28]
+
+[[field]]
+id = "shop4"
+kind = "text"
+anchor = "bottom"
+rect = [1089, 1042, 140, 28]
+
+[[field]]
+id = "shop5"
+kind = "text"
+anchor = "bottom"
+rect = [1290, 1042, 140, 28]
+
+# The end screen's place, "4th", in the middle. Read as text, and only
+# taken with its ending (st, nd, rd, th).
+[[field]]
+id = "placement"
+kind = "text"
+anchor = "center"
+rect = [860, 380, 200, 90]
+
+# The player list on the right: eight rows sorted by health, each with the
+# health number; p1_me to p8_me are true on your own row, which the game
+# highlights. The colour below is a guess too: measure it with
+# `autodetect test`. Your health is the highlighted row's number.
+[[field]]
+id = "p1_hp"
+anchor = "right"
+rect = [1780, 196, 44, 24]
+range = [0, 150]
+
+[[field]]
+id = "p1_me"
+kind = "flag"
+anchor = "right"
+rect = [1836, 186, 60, 4]
+colors = [[255, 214, 102]]
+tolerance = 40
+min_share = 0.5
+
+[[field]]
+id = "p2_hp"
+anchor = "right"
+rect = [1780, 268, 44, 24]
+range = [0, 150]
+
+[[field]]
+id = "p2_me"
+kind = "flag"
+anchor = "right"
+rect = [1836, 258, 60, 4]
+colors = [[255, 214, 102]]
+tolerance = 40
+min_share = 0.5
+
+[[field]]
+id = "p3_hp"
+anchor = "right"
+rect = [1780, 340, 44, 24]
+range = [0, 150]
+
+[[field]]
+id = "p3_me"
+kind = "flag"
+anchor = "right"
+rect = [1836, 330, 60, 4]
+colors = [[255, 214, 102]]
+tolerance = 40
+min_share = 0.5
+
+[[field]]
+id = "p4_hp"
+anchor = "right"
+rect = [1780, 412, 44, 24]
+range = [0, 150]
+
+[[field]]
+id = "p4_me"
+kind = "flag"
+anchor = "right"
+rect = [1836, 402, 60, 4]
+colors = [[255, 214, 102]]
+tolerance = 40
+min_share = 0.5
+
+[[field]]
+id = "p5_hp"
+anchor = "right"
+rect = [1780, 484, 44, 24]
+range = [0, 150]
+
+[[field]]
+id = "p5_me"
+kind = "flag"
+anchor = "right"
+rect = [1836, 474, 60, 4]
+colors = [[255, 214, 102]]
+tolerance = 40
+min_share = 0.5
+
+[[field]]
+id = "p6_hp"
+anchor = "right"
+rect = [1780, 556, 44, 24]
+range = [0, 150]
+
+[[field]]
+id = "p6_me"
+kind = "flag"
+anchor = "right"
+rect = [1836, 546, 60, 4]
+colors = [[255, 214, 102]]
+tolerance = 40
+min_share = 0.5
+
+[[field]]
+id = "p7_hp"
+anchor = "right"
+rect = [1780, 628, 44, 24]
+range = [0, 150]
+
+[[field]]
+id = "p7_me"
+kind = "flag"
+anchor = "right"
+rect = [1836, 618, 60, 4]
+colors = [[255, 214, 102]]
+tolerance = 40
+min_share = 0.5
+
+[[field]]
+id = "p8_hp"
+anchor = "right"
+rect = [1780, 700, 44, 24]
+range = [0, 150]
+
+[[field]]
+id = "p8_me"
+kind = "flag"
+anchor = "right"
+rect = [1836, 690, 60, 4]
+colors = [[255, 214, 102]]
+tolerance = 40
+min_share = 0.5

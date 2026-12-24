@@ -170,6 +170,11 @@ impl std::fmt::Display for PixelRect {
 }
 
 impl Profile {
+    /// The ids of the built-in profiles.
+    pub fn builtin_games() -> Vec<&'static str> {
+        BUILTIN.iter().map(|(id, _)| *id).collect()
+    }
+
     pub fn builtin(game: &str) -> Result<Self> {
         let (_, text) = BUILTIN.iter().find(|(id, _)| *id == game).with_context(|| {
             let ids: Vec<_> = BUILTIN.iter().map(|(id, _)| *id).collect();

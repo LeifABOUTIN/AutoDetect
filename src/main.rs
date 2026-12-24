@@ -1,16 +1,6 @@
 //! hud-stats: reads a game's HUD from the screen and turns it into events
 //! and match stats. See README.md.
 
-mod events;
-mod games;
-mod icons;
-mod layout;
-mod ocr;
-mod profile;
-mod reader;
-mod stabilizer;
-mod vision;
-
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -27,14 +17,14 @@ use clap::{Args, Parser, Subcommand};
 use image::{Rgba, RgbaImage};
 use xcap::Monitor;
 
-use crate::{
-    events::{Event, Output},
-    games::Game,
-    layout::Layout,
-    ocr::Ocr,
-    profile::{PixelRect, Profile},
+use hud_stats::{
+    events::Output,
+    layout::{self, Layout},
+    models,
+    pipeline::{self, Pipeline, ViewFrame},
+    profile::Profile,
     reader::HudReader,
-    stabilizer::Stabilizer,
+    vision,
 };
 
 #[derive(Parser)]
@@ -48,6 +38,12 @@ struct Cli {
 enum Command {
     /// List the monitors that can be captured.
     Monitors,
+    /// Download the OCR model files (about 12 MB) next to the executable.
+    DownloadModels {
+        /// Folder to put them in instead.
+        #[arg(long)]
+        to: Option<PathBuf>,
+    },
     /// Save a screenshot, to measure where the HUD values are.
     Snap {
         #[command(flatten)]
@@ -146,14 +142,7 @@ impl Setup {
     }
 
     fn reader(&self) -> Result<HudReader> {
-        let profile = self.profile()?;
-        let ocr = if profile.needs_ocr() {
-            let models = ocr::models_dir(self.models.as_deref())?;
-            Some(Ocr::load(&models, profile.has_text_fields())?)
-        } else {
-            None
-        };
-        HudReader::new(profile, ocr)
+        pipeline::load_reader(self.profile()?, self.models.as_deref())
     }
 }
 
@@ -175,80 +164,53 @@ impl Screen {
     }
 }
 
-/// Frame → readings → trusted values → events, for each player's view.
-struct Pipeline {
-    reader: HudReader,
-    layout: Layout,
-    lanes: Vec<Lane>,
+/// The pipeline, printing its events (and, with -v, every reading).
+struct Printer {
+    pipeline: Pipeline,
     out: Output,
     verbose: bool,
 }
 
-/// What is followed separately for each view.
-struct Lane {
-    hud: Stabilizer,
-    game: Box<dyn Game>,
-}
-
-impl Pipeline {
+impl Printer {
     fn new(setup: &Setup, log: Option<&Path>) -> Result<Self> {
-        let reader = setup.reader()?;
-        let layout = setup.layout()?;
-        let lanes = (0..layout.count())
-            .map(|_| Lane {
-                hud: Stabilizer::new(reader.profile.stable_frames),
-                game: games::for_profile(&reader.profile),
-            })
-            .collect();
-        Ok(Self { layout, lanes, out: Output::new(log)?, verbose: setup.verbose, reader })
+        let pipeline = Pipeline::new(setup.reader()?, setup.layout()?);
+        Ok(Self { pipeline, out: Output::new(log)?, verbose: setup.verbose })
     }
 
     fn frame(&mut self, t: f64, frame: &RgbaImage) -> Result<()> {
-        let views = self.layout.views(frame.dimensions(), self.reader.profile.aspect());
-        let several = self.lanes.len() > 1;
-        for (i, (view, lane)) in views.into_iter().zip(&mut self.lanes).enumerate() {
-            let pov = several.then_some(i + 1);
-            let started = Instant::now();
-            let values = if view.w == frame.width() && view.h == frame.height() {
-                self.reader.read_frame(frame)?
-            } else {
-                self.reader.read_frame(&vision::crop(frame, view))?
-            };
+        for view in self.pipeline.frame(t, frame)? {
             if self.verbose {
-                let shown: Vec<String> = values
-                    .iter()
-                    .map(|(id, v)| format!("{id}={}", v.as_ref().map_or("-".to_string(), |v| v.to_string())))
-                    .collect();
-                let ms = started.elapsed().as_millis();
-                let label = pov.map_or(String::new(), |n| format!("pov{n}  "));
-                eprintln!("[{t:7.2}] {label}{}  ({ms} ms)", shown.join("  "));
+                print_readings(t, &view);
             }
-            let changes = lane.hud.update(&values);
-            for change in &changes {
-                let event = Event::Value { field: change.field.clone(), value: change.to.clone() };
-                self.out.emit(t, pov, &event)?;
-            }
-            for event in lane.game.update(t, &lane.hud, &changes) {
-                self.out.emit(t, pov, &event)?;
+            for event in &view.events {
+                self.out.emit(t, view.pov, event)?;
             }
         }
         Ok(())
     }
 
     fn finish(&mut self, t: f64) -> Result<()> {
-        let several = self.lanes.len() > 1;
-        for (i, lane) in self.lanes.iter_mut().enumerate() {
-            for event in lane.game.finish(t) {
-                self.out.emit(t, several.then_some(i + 1), &event)?;
-            }
+        for (pov, event) in self.pipeline.finish(t) {
+            self.out.emit(t, pov, &event)?;
         }
         Ok(())
     }
 }
 
+fn print_readings(t: f64, view: &ViewFrame) {
+    let shown: Vec<String> = view
+        .readings
+        .iter()
+        .map(|r| format!("{}={}", r.id, r.value.as_ref().map_or("-".to_string(), |v| v.to_string())))
+        .collect();
+    let label = view.pov.map_or(String::new(), |n| format!("pov{n}  "));
+    eprintln!("[{t:7.2}] {label}{}  ({} ms)", shown.join("  "), view.ms);
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Monitors => list_monitors(),
+        Command::DownloadModels { to } => download_models(to),
         Command::Snap { screen, out, delay } => snap(&screen, &out, delay),
         Command::Test { image, setup, debug_dir } => test_image(&image, &setup, &debug_dir),
         Command::Label { image, field, name, setup } => label(&image, &field, &name, &setup),
@@ -257,6 +219,24 @@ fn main() -> Result<()> {
         }
         Command::Replay { dir, setup, fps, log } => replay(&dir, &setup, fps, log.as_deref()),
     }
+}
+
+fn download_models(to: Option<PathBuf>) -> Result<()> {
+    let dir = to.unwrap_or_else(models::default_dir);
+    let mut last = String::new();
+    models::download(&dir, |name, got, size| {
+        let line = match size {
+            Some(size) => format!("{name}: {} %", got * 100 / size.max(1)),
+            None => format!("{name}: {} KB", got / 1024),
+        };
+        if line != last {
+            eprint!("\r{line}   ");
+            last = line;
+        }
+    })?;
+    eprintln!();
+    println!("models are in {}", dir.display());
+    Ok(())
 }
 
 fn list_monitors() -> Result<()> {
@@ -304,18 +284,16 @@ fn test_image(path: &Path, setup: &Setup, debug_dir: &Path) -> Result<()> {
     let thickness = (frame.height() / 540).max(2);
 
     println!("{} ({}x{}), profile '{}'", path.display(), frame.width(), frame.height(), reader.profile.game);
-    let views = layout.views(frame.dimensions(), reader.profile.aspect());
     let several = layout.count() > 1;
-    for (i, view) in views.into_iter().enumerate() {
+    for (i, (view, reads)) in pipeline::inspect(&mut reader, &layout, &frame)?.into_iter().enumerate() {
         let prefix = if several { format!("pov{}_", i + 1) } else { String::new() };
         if several {
             println!("POV {}: {view}", i + 1);
             vision::outline(&mut overview, view, BLUE, thickness);
         }
-        let tile = vision::crop(&frame, view);
-        for read in reader.read_all(&tile)? {
+        for read in reads {
             let value = read.value.as_ref().map_or("-".to_string(), |v| v.to_string());
-            let on_screen = read.rect.map(|r| PixelRect { x: r.x + view.x, y: r.y + view.y, ..r });
+            let on_screen = read.rect;
             let region = on_screen.map_or(String::new(), |r| format!("   region {r}"));
             println!("  {:<16} {value:<10} {}{region}", read.id, read.detail);
             if let Some(crop) = &read.crop {
@@ -364,7 +342,7 @@ fn label(path: &Path, field_id: &str, name: &str, setup: &Setup) -> Result<()> {
 
 fn run(setup: &Setup, screen: &Screen, fps: f64, log: Option<&Path>, save_frames: Option<&Path>) -> Result<()> {
     ensure!(fps > 0.0 && fps <= 60.0, "--fps must be above 0 and at most 60");
-    let mut pipeline = Pipeline::new(setup, log)?;
+    let mut pipeline = Printer::new(setup, log)?;
     let monitor = screen.monitor()?;
     if let Some(dir) = save_frames {
         fs::create_dir_all(dir)?;
@@ -375,7 +353,7 @@ fn run(setup: &Setup, screen: &Screen, fps: f64, log: Option<&Path>, save_frames
 
     eprintln!(
         "Reading {} on {} ({}x{}) at {fps} fps. Ctrl+C to stop.",
-        pipeline.reader.profile.game,
+        pipeline.pipeline.reader.profile.game,
         monitor.name().unwrap_or_default(),
         monitor.width()?,
         monitor.height()?
@@ -422,7 +400,7 @@ fn replay(dir: &Path, setup: &Setup, fps: f64, log: Option<&Path>) -> Result<()>
     frames.sort();
     ensure!(!frames.is_empty(), "no PNG or JPG frames in {}", dir.display());
 
-    let mut pipeline = Pipeline::new(setup, log)?;
+    let mut pipeline = Printer::new(setup, log)?;
     let mut t = 0.0;
     for (i, path) in frames.iter().enumerate() {
         t = i as f64 / fps;

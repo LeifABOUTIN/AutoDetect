@@ -61,6 +61,14 @@ impl Side {
         }
     }
 
+    /// "P1" or "P2".
+    pub fn label(self) -> &'static str {
+        match self {
+            Side::P1 => "P1",
+            Side::P2 => "P2",
+        }
+    }
+
     pub fn other(self) -> Side {
         match self {
             Side::P1 => Side::P2,
@@ -129,6 +137,82 @@ struct Record<'a> {
     event: &'a Event,
 }
 
+/// The JSON line for an event at `t` seconds, from view `pov`.
+pub fn json_line(t: f64, pov: Option<usize>, event: &Event) -> Result<String> {
+    let t = (t * 100.0).round() / 100.0;
+    Ok(serde_json::to_string(&Record { t, pov, event })?)
+}
+
+impl Event {
+    /// A sentence for people, e.g. "Round 2: P1 wins by KO (2-0)".
+    pub fn describe(&self) -> String {
+        match self {
+            Event::Value { field, value: Some(v) } => format!("{field}: {v}"),
+            Event::Value { field, value: None } => format!("{field}: can't be read"),
+            Event::MatchStarted { characters: Some([a, b]), .. } => {
+                format!("Match started: {} vs {}", name_or_unknown(a), name_or_unknown(b))
+            }
+            Event::MatchStarted { .. } => "Match started".to_string(),
+            Event::Elimination { total, gained } if *gained > 1 => {
+                format!("{gained} eliminations, {total} in all")
+            }
+            Event::Elimination { total, .. } => format!("Elimination, {total} in all"),
+            Event::MatchEnded(m) => format!(
+                "Match over after {}: {} eliminations, {} players left, {} damage taken",
+                duration(m.duration_s),
+                m.eliminations,
+                m.players_left_at_end,
+                m.damage_taken
+            ),
+            Event::RoundStarted { round } => format!("Round {round}"),
+            Event::RoundEnded(r) => {
+                let how = match r.by {
+                    RoundEnd::Ko => " by KO",
+                    RoundEnd::Time => " on time",
+                    RoundEnd::Unknown => "",
+                };
+                let who = match r.winner {
+                    Some(side) => format!("{} wins{how}", side.label()),
+                    None => format!("draw{how}"),
+                };
+                format!("Round {}: {who} ({}-{})", r.round, r.score[0], r.score[1])
+            }
+            Event::FightEnded(f) => {
+                let score = format!("{}-{}", f.score[0], f.score[1]);
+                let result = match f.winner {
+                    Some(side) => match &f.characters[side.index()] {
+                        Some(name) => format!("{} ({name}) wins {score}", side.label()),
+                        None => format!("{} wins {score}", side.label()),
+                    },
+                    None => format!("no winner, left at {score}"),
+                };
+                format!(
+                    "Match over after {}: {result}. Damage {} / {}, best combo {} / {}",
+                    duration(f.duration_s),
+                    f.damage_dealt[0],
+                    f.damage_dealt[1],
+                    f.biggest_combo[0],
+                    f.biggest_combo[1]
+                )
+            }
+        }
+    }
+
+    /// Whether this is a HUD value change (rather than a game event).
+    pub fn is_value(&self) -> bool {
+        matches!(self, Event::Value { .. })
+    }
+}
+
+fn name_or_unknown(name: &Option<String>) -> &str {
+    name.as_deref().unwrap_or("?")
+}
+
+fn duration(s: f64) -> String {
+    let s = s.round() as i64;
+    if s < 60 { format!("{s} s") } else { format!("{}:{:02}", s / 60, s % 60) }
+}
+
 /// Writes events to stdout and, optionally, appends them to a log file.
 pub struct Output {
     log: Option<File>,
@@ -149,8 +233,7 @@ impl Output {
     }
 
     pub fn emit(&mut self, t: f64, pov: Option<usize>, event: &Event) -> Result<()> {
-        let t = (t * 100.0).round() / 100.0;
-        let line = serde_json::to_string(&Record { t, pov, event })?;
+        let line = json_line(t, pov, event)?;
         println!("{line}");
         if let Some(log) = &mut self.log {
             writeln!(log, "{line}")?;
@@ -190,5 +273,31 @@ mod tests {
             line,
             r#"{"t":9.0,"pov":2,"event":"round_ended","round":2,"winner":"p2","by":"ko","duration_s":41.5,"health":[0,35],"score":[1,1]}"#
         );
+    }
+
+    #[test]
+    fn descriptions() {
+        let round = Event::RoundEnded(RoundSummary {
+            round: 2,
+            winner: Some(Side::P1),
+            by: RoundEnd::Ko,
+            duration_s: 41.5,
+            health: [30, 0],
+            score: [2, 0],
+        });
+        assert_eq!(round.describe(), "Round 2: P1 wins by KO (2-0)");
+        let fight = Event::FightEnded(FightSummary {
+            game: "sf6".into(),
+            duration_s: 158.7,
+            characters: [Some("Ryu".into()), None],
+            winner: Some(Side::P1),
+            score: [2, 1],
+            damage_dealt: [160, 150],
+            biggest_combo: [60, 100],
+        });
+        assert_eq!(fight.describe(), "Match over after 2:39: P1 (Ryu) wins 2-1. Damage 160 / 150, best combo 60 / 100");
+        let started = Event::MatchStarted { game: "sf6".into(), characters: Some([Some("Ryu".into()), None]) };
+        assert_eq!(started.describe(), "Match started: Ryu vs ?");
+        assert_eq!(Event::Value { field: "timer".into(), value: None }.describe(), "timer: can't be read");
     }
 }

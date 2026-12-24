@@ -24,26 +24,50 @@ optionally, a bit of game logic.
 ## Setup (Windows)
 
 1. Build: install Rust from <https://rustup.rs>, then in this folder run
-   `cargo build --release`. The program is `target\release\hud-stats.exe`.
-2. Download the OCR models (about 12 MB), once:
-   `powershell -ExecutionPolicy Bypass -File scripts\download-models.ps1`
-3. In Fortnite, set **Display Mode** to **Windowed Fullscreen**. Exclusive
+   `cargo build --release`. This makes two programs in `target\release`:
+   `hud-stats-gui.exe`, the window, and `hud-stats.exe`, the command line.
+2. Download the OCR models (about 12 MB), once: the window has a
+   **Download** button, or run `hud-stats download-models`.
+3. Set the game to **windowed fullscreen** (borderless). Exclusive
    fullscreen can show up black in screenshots.
 
-On Linux or macOS, use `scripts/download-models.sh` instead.
+## The window
+
+`hud-stats-gui` does everything without a terminal:
+
+- **Setup** (left): the game, the monitor (or a folder of recorded frames),
+  how many players' views the screen shows, the reading rate, and where to
+  save events and screenshots. It remembers them for next time.
+- **Live**: press **Start**. Each player's view gets a card with where its
+  match is at (characters, round, score, eliminations, last result) and what
+  each field reads now; below, the screen with every region outlined (green:
+  read, red: not read, grey: not shown), then the match events as they come.
+  **Save screenshot** keeps the current frame, to check it or calibrate.
+- **Check a screenshot**: open or take a screenshot (after a few seconds, to
+  switch to the game) and see what each field reads on it. Click a region or
+  a field to see it up close, with what the OCR saw. With a profile file, it
+  reads the screenshot again each time you save the file, so you can
+  calibrate by editing `rect`s and watching.
+
+Drop a screenshot, a profile (`.toml`) or a folder of frames on the window,
+or on `hud-stats-gui.exe`, to open it.
 
 ## Calibrate the regions
 
 Every value is read from a rectangle on screen. The ones in
 `profiles/fortnite.toml` must be checked against your game once:
 
+The easiest way is the window's **Check a screenshot** tab, with a copy of
+the profile chosen as **Profile file**. On the command line:
+
 1. Take a screenshot in a match: run `hud-stats snap --delay 5 -o shot.png`
    and switch back to the game within 5 seconds (or use `Win + PrtScn`).
 2. Check it: `hud-stats test shot.png --profile profiles\fortnite.toml`
 3. Open `debug\regions.png`: each region is outlined, green when a value was
    read, red when not. `debug\<field>.bin.png` shows exactly what the OCR saw.
-4. Fix the `rect = [x, y, width, height]` values in the profile (pixels on
-   your screenshot; set `reference_size` to the screenshot's size) and repeat.
+
+Then fix the `rect = [x, y, width, height]` values in the profile (pixels on
+your screenshot; set `reference_size` to the screenshot's size) and repeat.
 
 Tips: keep the icon next to a number out of its region, leave room for the
 largest value ("100"), and set `hud_scale` if you changed the game's HUD scale.
@@ -119,6 +143,7 @@ in health bar percent; a combo is hits less than a second apart.
 | Command | What it does |
 |---|---|
 | `monitors` | List the monitors (`--monitor N` picks one; default: primary) |
+| `download-models` | Download the OCR models next to the program (`--to <folder>` elsewhere) |
 | `snap` | Save a screenshot |
 | `test <image>` | Read one screenshot and save debug images of every region |
 | `label <image> <field> <name>` | Save an icon field's region as the reference image for `name` |

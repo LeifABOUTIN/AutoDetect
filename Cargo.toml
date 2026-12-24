@@ -5,22 +5,44 @@ edition = "2024"
 description = "Reads a game's HUD from the screen (OCR) and turns it into events and match stats."
 
 [features]
+default = ["gui"]
+# The hud-stats-gui window.
+gui = ["dep:eframe", "dep:rfd"]
 # Capture with Windows Graphics Capture instead of GDI (Windows only).
 wgc = ["xcap/wgc"]
+
+[[bin]]
+name = "hud-stats"
+path = "src/main.rs"
+
+[[bin]]
+name = "hud-stats-gui"
+path = "src/gui/main.rs"
+required-features = ["gui"]
 
 [dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 ctrlc = "3"
+eframe = { version = "0.38.1", optional = true, default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
+rfd = { version = "0.18.0", optional = true }
 rten = "0.28.0"
 rten-imageproc = "0.28.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 toml = "1.2.3"
+# HTTPS for the model download: rustls with ring, which cross-compiles with
+# MinGW, and the system's certificates.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 xcap = "0.11.0"
 
 # The OCR crates are extremely slow without optimizations, even in dev builds.
 [profile.dev.package."*"]
 opt-level = 3
+
+# Smaller executables: no debug symbols.
+[profile.release]
+strip = true

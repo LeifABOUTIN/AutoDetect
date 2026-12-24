@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, ensure};
 use image::GrayImage;
 use ocrs::{ImageSource, OcrEngine, OcrEngineParams};
 use rten_imageproc::{RectF, RotatedRect};
@@ -84,18 +84,23 @@ fn engine(dir: &Path, allowed_chars: Option<&str>) -> Result<OcrEngine> {
 /// The models folder: `explicit` if given, else `./models`, else `models`
 /// next to the executable.
 pub fn models_dir(explicit: Option<&Path>) -> Result<PathBuf> {
+    let has_models = |dir: &Path| dir.join(RECOGNITION_MODEL).is_file() && dir.join(DETECTION_MODEL).is_file();
     if let Some(dir) = explicit {
+        ensure!(
+            has_models(dir),
+            "no OCR models in {}: download them there with the Download button of hud-stats-gui, \
+             or `hud-stats download-models --to {}`",
+            dir.display(),
+            dir.display()
+        );
         return Ok(dir.to_path_buf());
     }
     let mut candidates = vec![PathBuf::from("models")];
     if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
         candidates.push(exe_dir.join("models"));
     }
-    candidates
-        .into_iter()
-        .find(|dir| dir.join(RECOGNITION_MODEL).is_file() && dir.join(DETECTION_MODEL).is_file())
-        .context(
-            "OCR models not found. Download them with scripts/download-models.ps1 (Windows) \
-             or scripts/download-models.sh, or pass --models <folder>",
-        )
+    candidates.into_iter().find(|dir| has_models(dir)).context(
+        "OCR models not found. Download them with the Download button of hud-stats-gui, \
+             `hud-stats download-models`, or pass --models <folder>",
+    )
 }

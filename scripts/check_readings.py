@@ -22,6 +22,9 @@ def parse(value):
         return value == "on"
     if value.startswith('"'):
         return value[1:-1]
+    if re.fullmatch(r"\d+:\d\d", value):  # a clock, in seconds
+        minutes, seconds = value.split(":")
+        return int(minutes) * 60 + int(seconds)
     return int(value)
 
 

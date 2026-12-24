@@ -25,12 +25,14 @@ pub enum Value {
     Int(i64),
     Text(String),
     Bool(bool),
+    /// A clock, in seconds (shown as minutes:seconds).
+    Clock(i64),
 }
 
 impl Value {
     pub fn as_int(&self) -> Option<i64> {
         match self {
-            Value::Int(n) => Some(*n),
+            Value::Int(n) | Value::Clock(n) => Some(*n),
             _ => None,
         }
     }
@@ -47,6 +49,7 @@ impl std::fmt::Display for Value {
             Value::Int(n) => write!(f, "{n}"),
             Value::Text(t) => write!(f, "{t:?}"),
             Value::Bool(b) => write!(f, "{}", if *b { "on" } else { "off" }),
+            Value::Clock(s) => write!(f, "{}:{:02}", s / 60, s % 60),
         }
     }
 }
@@ -132,7 +135,7 @@ fn read_region(
 ) -> Result<()> {
     let crop = vision::crop(frame, rect);
     match field.kind {
-        FieldKind::Integer | FieldKind::Text => {
+        FieldKind::Integer | FieldKind::Text | FieldKind::Clock => {
             let ocr = ocr.ok_or_else(|| anyhow::anyhow!("OCR models not loaded"))?;
             let bin = if field.colors.is_empty() {
                 vision::binarize(&crop, field.text_color, field.threshold)
@@ -205,8 +208,48 @@ pub fn parse_value(field: &Field, raw: &str) -> Option<Value> {
             let text = raw.trim();
             (!text.is_empty()).then(|| Value::Text(text.to_string()))
         }
+        FieldKind::Clock => parse_clock(raw).map(Value::Clock),
         FieldKind::Icon | FieldKind::Bar | FieldKind::Flag => None,
     }
+}
+
+/// A clock ("67:12", "1:05", or "6712" when the colon was missed) in
+/// seconds. Letters the OCR mistakes for digits (O for 0, l for 1...) are
+/// read as those digits; what follows the seconds ("+2" of added time) is
+/// ignored.
+pub fn parse_clock(raw: &str) -> Option<i64> {
+    let fixed: String = raw
+        .chars()
+        .filter_map(|c| match c {
+            '0'..='9' => Some(c),
+            'O' | 'o' | 'D' | 'Q' => Some('0'),
+            'l' | 'I' | 'i' | '|' | '!' => Some('1'),
+            'Z' | 'z' => Some('2'),
+            'S' | 's' => Some('5'),
+            'G' => Some('6'),
+            'B' => Some('8'),
+            ':' | '.' | ';' | ',' => Some(':'),
+            _ => None,
+        })
+        .collect();
+    let fixed = fixed.trim_matches(':');
+    let (minutes, seconds): (String, String) = match fixed.split_once(':') {
+        Some((m, rest)) => {
+            let m: String = m.chars().filter(char::is_ascii_digit).collect();
+            let m = m[m.len().saturating_sub(3)..].to_string();
+            (m, rest.chars().filter(char::is_ascii_digit).take(2).collect())
+        }
+        None if (3..=5).contains(&fixed.len()) => {
+            let (m, s) = fixed.split_at(fixed.len() - 2);
+            (m.to_string(), s.to_string())
+        }
+        None => return None,
+    };
+    if minutes.is_empty() || seconds.len() != 2 {
+        return None;
+    }
+    let (m, s): (i64, i64) = (minutes.parse().ok()?, seconds.parse().ok()?);
+    (s < 60).then_some(m * 60 + s)
 }
 
 /// The choice closest to `raw`, ignoring case, spaces and punctuation, if at
@@ -274,6 +317,28 @@ mod tests {
         let text = field("kind = \"text\"");
         assert_eq!(parse_value(&text, " Victory Royale "), Some(Value::Text("Victory Royale".into())));
         assert_eq!(parse_value(&text, "  "), None);
+    }
+
+    #[test]
+    fn reads_clocks() {
+        for (raw, want) in [
+            ("67:12", Some(4032)),
+            ("1:05", Some(65)),
+            ("0:00", Some(0)),
+            ("120:00", Some(7200)),
+            ("45:00 +2", Some(2700)),
+            ("4500", Some(2700)),
+            ("O7:l2", Some(432)),
+            ("67.12", Some(4032)),
+            ("67:72", None),
+            ("7", None),
+            ("abc", None),
+            ("", None),
+        ] {
+            assert_eq!(parse_clock(raw), want, "{raw:?}");
+        }
+        assert_eq!(Value::Clock(4032).to_string(), "67:12");
+        assert_eq!(serde_json::to_string(&Value::Clock(65)).unwrap(), "65");
     }
 
     #[test]

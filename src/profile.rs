@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 /// Profiles compiled into the binary, by game id.
 const BUILTIN: &[(&str, &str)] = &[
+    ("fc", include_str!("../profiles/fc.toml")),
     ("fortnite", include_str!("../profiles/fortnite.toml")),
     ("sf6", include_str!("../profiles/sf6.toml")),
     ("tekken8", include_str!("../profiles/tekken8.toml")),
@@ -89,6 +90,10 @@ pub struct Field {
     /// value, and is on if it is a flag. Use it for things that only show on
     /// some screens: a scoreboard, an end-of-match screen.
     pub when: Option<String>,
+    /// Frames in a row that must agree before a reading is trusted, for this
+    /// field (default: the profile's `stable_frames`). 1 for a clock, which
+    /// changes every frame.
+    pub stable_frames: Option<u32>,
     /// Text fields: the only values the text can have (character names...).
     /// OCR output is matched to the closest one, so small misreads still
     /// give the right name; text too far from all of them gives no value.
@@ -111,6 +116,8 @@ pub enum FieldKind {
     Bar,
     /// On or off: whether enough of the region is in `colors`.
     Flag,
+    /// A game clock ("67:12", "1:05"), read with OCR; the value is in seconds.
+    Clock,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -203,6 +210,10 @@ impl Profile {
         ensure!(rw > 0 && rh > 0, "reference_size must be positive");
         ensure!(self.hud_scale > 0.0, "hud_scale must be positive");
         ensure!(self.stable_frames >= 1, "stable_frames must be at least 1");
+        ensure!(
+            self.fields.iter().all(|f| f.stable_frames.is_none_or(|n| n >= 1)),
+            "a field's stable_frames must be at least 1"
+        );
         let mut ids = HashSet::new();
         for field in &self.fields {
             ensure!(ids.insert(field.id.as_str()), "field '{}' is defined twice", field.id);
@@ -216,7 +227,7 @@ impl Profile {
                 FieldKind::Bar | FieldKind::Flag => {
                     ensure!(!field.colors.is_empty(), "field '{}': bar and flag fields need `colors`", field.id)
                 }
-                FieldKind::Integer | FieldKind::Text => {}
+                FieldKind::Integer | FieldKind::Text | FieldKind::Clock => {}
             }
             ensure!((0.0..=1.0).contains(&field.min_score), "field '{}': min_score must be 0 to 1", field.id);
             ensure!(
@@ -272,12 +283,13 @@ impl Profile {
     }
 
     pub fn needs_ocr(&self) -> bool {
-        self.fields.iter().any(|f| matches!(f.kind, FieldKind::Integer | FieldKind::Text))
+        self.fields.iter().any(|f| matches!(f.kind, FieldKind::Integer | FieldKind::Text | FieldKind::Clock))
     }
 
     /// True if any field needs the general (non-digit) text reader.
     pub fn has_text_fields(&self) -> bool {
-        self.fields.iter().any(|f| f.kind == FieldKind::Text)
+        // Clocks need ':', which the digit reader doesn't have.
+        self.fields.iter().any(|f| matches!(f.kind, FieldKind::Text | FieldKind::Clock))
     }
 
     pub fn field(&self, id: &str) -> Option<&Field> {

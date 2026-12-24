@@ -24,6 +24,9 @@ pub enum Event {
         /// Fighting games: each side's character, when known.
         #[serde(skip_serializing_if = "Option::is_none")]
         characters: Option<[Option<String>; 2]>,
+        /// Football: the home and away teams, when known.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        teams: Option<[Option<String>; 2]>,
     },
     Elimination {
         total: i64,
@@ -36,6 +39,64 @@ pub enum Event {
     RoundEnded(RoundSummary),
     #[serde(rename = "match_ended")]
     FightEnded(FightSummary),
+    /// Football: a goal. `minute` is the match minute (23 for 22:10).
+    Goal {
+        team: Team,
+        name: Option<String>,
+        minute: Option<u32>,
+        score: [i64; 2],
+    },
+    /// Football: the score went back down (a goal ruled out, or a misread).
+    GoalCancelled {
+        team: Team,
+        name: Option<String>,
+        score: [i64; 2],
+    },
+    #[serde(rename = "match_ended")]
+    FootballEnded(FootballSummary),
+}
+
+/// A football team: home (left on the scoreboard) or away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Team {
+    Home,
+    Away,
+}
+
+impl Team {
+    pub const BOTH: [Team; 2] = [Team::Home, Team::Away];
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Team::Home => "home",
+            Team::Away => "away",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct GoalRecord {
+    pub team: Team,
+    pub minute: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FootballSummary {
+    pub game: String,
+    pub duration_s: f64,
+    /// Home and away.
+    pub teams: [Option<String>; 2],
+    pub score: [i64; 2],
+    /// `null` for a draw.
+    pub winner: Option<Team>,
+    pub goals: Vec<GoalRecord>,
+    /// The last game clock read, in seconds (5400 = 90:00).
+    pub last_clock_s: i64,
 }
 
 /// A side in a fighting game.
@@ -149,7 +210,7 @@ impl Event {
         match self {
             Event::Value { field, value: Some(v) } => format!("{field}: {v}"),
             Event::Value { field, value: None } => format!("{field}: can't be read"),
-            Event::MatchStarted { characters: Some([a, b]), .. } => {
+            Event::MatchStarted { characters: Some([a, b]), .. } | Event::MatchStarted { teams: Some([a, b]), .. } => {
                 format!("Match started: {} vs {}", name_or_unknown(a), name_or_unknown(b))
             }
             Event::MatchStarted { .. } => "Match started".to_string(),
@@ -176,6 +237,28 @@ impl Event {
                     None => format!("draw{how}"),
                 };
                 format!("Round {}: {who} ({}-{})", r.round, r.score[0], r.score[1])
+            }
+            Event::Goal { team, name, minute, score } => {
+                let who = name.clone().unwrap_or_else(|| team.label().to_string());
+                let when = minute.map_or(String::new(), |m| format!(", {m}'"));
+                format!("Goal for {who}{when} ({}-{})", score[0], score[1])
+            }
+            Event::GoalCancelled { team, name, score } => {
+                let who = name.clone().unwrap_or_else(|| team.label().to_string());
+                format!("Goal for {who} cancelled ({}-{})", score[0], score[1])
+            }
+            Event::FootballEnded(f) => {
+                let [home, away] = [&f.teams[0], &f.teams[1]].map(|t| t.as_deref().unwrap_or("?"));
+                let goals: Vec<String> = f
+                    .goals
+                    .iter()
+                    .map(|g| {
+                        let who = if g.team == Team::Home { home } else { away };
+                        g.minute.map_or(who.to_string(), |m| format!("{who} {m}'"))
+                    })
+                    .collect();
+                let goals = if goals.is_empty() { String::new() } else { format!(". Goals: {}", goals.join(", ")) };
+                format!("Full time: {home} {}-{} {away}{goals}", f.score[0], f.score[1])
             }
             Event::FightEnded(f) => {
                 let score = format!("{}-{}", f.score[0], f.score[1]);
@@ -256,7 +339,7 @@ mod tests {
         let line = serde_json::to_string(&Record { t: 0.0, pov: None, event: &e }).unwrap();
         assert_eq!(line, r#"{"t":0.0,"event":"value","field":"health","value":null}"#);
 
-        let e = Event::MatchStarted { game: "fortnite".into(), characters: None };
+        let e = Event::MatchStarted { game: "fortnite".into(), characters: None, teams: None };
         let line = serde_json::to_string(&Record { t: 0.0, pov: None, event: &e }).unwrap();
         assert_eq!(line, r#"{"t":0.0,"event":"match_started","game":"fortnite"}"#);
 
@@ -296,8 +379,35 @@ mod tests {
             biggest_combo: [60, 100],
         });
         assert_eq!(fight.describe(), "Match over after 2:39: P1 (Ryu) wins 2-1. Damage 160 / 150, best combo 60 / 100");
-        let started = Event::MatchStarted { game: "sf6".into(), characters: Some([Some("Ryu".into()), None]) };
+        let started =
+            Event::MatchStarted { game: "sf6".into(), characters: Some([Some("Ryu".into()), None]), teams: None };
         assert_eq!(started.describe(), "Match started: Ryu vs ?");
         assert_eq!(Event::Value { field: "timer".into(), value: None }.describe(), "timer: can't be read");
+    }
+
+    #[test]
+    fn football_events() {
+        let goal = Event::Goal { team: Team::Away, name: Some("FCB".into()), minute: Some(67), score: [1, 1] };
+        assert_eq!(goal.describe(), "Goal for FCB, 67' (1-1)");
+        assert_eq!(
+            serde_json::to_string(&Record { t: 1.0, pov: None, event: &goal }).unwrap(),
+            r#"{"t":1.0,"event":"goal","team":"away","name":"FCB","minute":67,"score":[1,1]}"#
+        );
+        let end = Event::FootballEnded(FootballSummary {
+            game: "fc".into(),
+            duration_s: 600.0,
+            teams: [Some("RMA".into()), Some("FCB".into())],
+            score: [2, 1],
+            winner: Some(Team::Home),
+            goals: vec![
+                GoalRecord { team: Team::Home, minute: Some(17) },
+                GoalRecord { team: Team::Away, minute: Some(67) },
+                GoalRecord { team: Team::Home, minute: Some(88) },
+            ],
+            last_clock_s: 5400,
+        });
+        assert_eq!(end.describe(), "Full time: RMA 2-1 FCB. Goals: RMA 17', FCB 67', RMA 88'");
+        let json = serde_json::to_string(&Record { t: 9.0, pov: None, event: &end }).unwrap();
+        assert!(json.starts_with(r#"{"t":9.0,"event":"match_ended","game":"fc","#), "{json}");
     }
 }

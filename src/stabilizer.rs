@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::reader::Value;
+use crate::{profile::Profile, reader::Value};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
@@ -14,6 +14,8 @@ pub struct Change {
 
 pub struct Stabilizer {
     frames_needed: u32,
+    /// Fields that need another number of frames.
+    per_field: HashMap<String, u32>,
     slots: HashMap<String, Slot>,
 }
 
@@ -26,7 +28,18 @@ struct Slot {
 
 impl Stabilizer {
     pub fn new(frames_needed: u32) -> Self {
-        Self { frames_needed: frames_needed.max(1), slots: HashMap::new() }
+        Self { frames_needed: frames_needed.max(1), per_field: HashMap::new(), slots: HashMap::new() }
+    }
+
+    /// With the profile's `stable_frames`, and each field's own.
+    pub fn for_profile(profile: &Profile) -> Self {
+        let mut s = Self::new(profile.stable_frames);
+        for field in &profile.fields {
+            if let Some(n) = field.stable_frames {
+                s.per_field.insert(field.id.clone(), n.max(1));
+            }
+        }
+        s
     }
 
     /// Feeds one frame of readings; returns the fields whose trusted value changed.
@@ -40,7 +53,8 @@ impl Stabilizer {
                 slot.candidate = value.clone();
                 slot.streak = 1;
             }
-            if slot.streak >= self.frames_needed && slot.candidate != slot.trusted {
+            let needed = self.per_field.get(field).copied().unwrap_or(self.frames_needed);
+            if slot.streak >= needed && slot.candidate != slot.trusted {
                 let from = std::mem::replace(&mut slot.trusted, slot.candidate.clone());
                 changes.push(Change { field: field.clone(), from, to: slot.candidate.clone() });
             }

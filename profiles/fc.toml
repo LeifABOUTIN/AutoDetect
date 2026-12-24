@@ -1,0 +1,46 @@
+# EA Sports FC (FC 25, 26, 27), 1080p: the scoreboard at the top left, with
+# the match clock, then the home team, both scores and the away team.
+#
+# THE POSITIONS ARE GUESSES: no screenshot with the in-match HUD was
+# available to measure them. Check them on a screenshot of a match (the
+# window's Check tab, or `hud-stats test`) and fix the rects.
+#
+# Uses the football logic: kick-off, goals with their minute, goals ruled
+# out, and the final score. Team names are the scoreboard's short names.
+game = "fc"
+reference_size = [1920, 1080]
+stable_frames = 2
+
+# The match clock, in game time (a half is 45:00 on screen). It changes
+# every frame, so each reading is taken as it is (stable_frames = 1); the
+# football logic ignores readings the clock couldn't have reached.
+[[field]]
+id = "clock"
+kind = "clock"
+anchor = "top_left"
+rect = [60, 46, 96, 34]
+stable_frames = 1
+
+[[field]]
+id = "home_team"
+kind = "text"
+anchor = "top_left"
+rect = [164, 46, 76, 34]
+
+[[field]]
+id = "home_score"
+anchor = "top_left"
+rect = [244, 46, 36, 34]
+range = [0, 30]
+
+[[field]]
+id = "away_score"
+anchor = "top_left"
+rect = [292, 46, 36, 34]
+range = [0, 30]
+
+[[field]]
+id = "away_team"
+kind = "text"
+anchor = "top_left"
+rect = [332, 46, 76, 34]

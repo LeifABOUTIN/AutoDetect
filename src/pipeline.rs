@@ -69,10 +69,7 @@ struct Lane {
 impl Pipeline {
     pub fn new(reader: HudReader, layout: Layout) -> Self {
         let lanes = (0..layout.count())
-            .map(|_| Lane {
-                hud: Stabilizer::new(reader.profile.stable_frames),
-                game: games::for_profile(&reader.profile),
-            })
+            .map(|_| Lane { hud: Stabilizer::for_profile(&reader.profile), game: games::for_profile(&reader.profile) })
             .collect();
         Self { reader, layout, lanes }
     }

@@ -126,6 +126,7 @@ fn game_label(id: &str) -> &str {
         "fortnite" => "Fortnite",
         "sf6" => "Street Fighter 6",
         "tekken8" => "Tekken 8",
+        "fc" => "EA Sports FC",
         other => other,
     }
 }
@@ -152,20 +153,34 @@ struct PovStatus {
     round: Option<u32>,
     score: [i64; 2],
     eliminations: Option<i64>,
+    /// Football: the score and the goals so far ("RMA 23'").
+    football: Option<[i64; 2]>,
+    goals: Vec<String>,
     last: Option<String>,
 }
 
 impl PovStatus {
     fn apply(&mut self, event: &Event) {
         match event {
-            Event::MatchStarted { characters, .. } => {
+            Event::MatchStarted { characters, teams, .. } => {
                 let last = self.last.take();
-                *self = PovStatus { in_match: true, characters: characters.clone(), last, ..Default::default() };
+                let football = teams.is_some().then_some([0, 0]);
+                let names = characters.clone().or_else(|| teams.clone());
+                *self = PovStatus { in_match: true, characters: names, football, last, ..Default::default() };
+            }
+            Event::Goal { team, name, minute, score } => {
+                self.football = Some(*score);
+                let who = name.clone().unwrap_or_else(|| team.label().to_string());
+                self.goals.push(minute.map_or(who.clone(), |m| format!("{who} {m}'")));
+            }
+            Event::GoalCancelled { score, .. } => {
+                self.football = Some(*score);
+                self.goals.pop();
             }
             Event::RoundStarted { round } => self.round = Some(*round),
             Event::RoundEnded(r) => self.score = r.score,
             Event::Elimination { total, .. } => self.eliminations = Some(*total),
-            Event::MatchEnded(_) | Event::FightEnded(_) => {
+            Event::MatchEnded(_) | Event::FightEnded(_) | Event::FootballEnded(_) => {
                 self.in_match = false;
                 self.last = Some(event.describe());
             }
@@ -182,6 +197,12 @@ impl PovStatus {
             });
             if let Some(round) = self.round {
                 out.push(format!("Round {round}, score {}-{}", self.score[0], self.score[1]));
+            }
+            if let Some([home, away]) = self.football {
+                out.push(format!("Score {home}-{away}"));
+                if !self.goals.is_empty() {
+                    out.push(format!("Goals: {}", self.goals.join(", ")));
+                }
             }
             if let Some(n) = self.eliminations {
                 out.push(format!("{n} elimination{}", if n == 1 { "" } else { "s" }));

@@ -252,7 +252,11 @@ impl Game for Fighting {
             events.extend(self.end_match(t));
         }
         let fight = self.current.get_or_insert_with(|| {
-            events.push(Event::MatchStarted { game: self.game.clone(), characters: Some(characters.clone()) });
+            events.push(Event::MatchStarted {
+                game: self.game.clone(),
+                characters: Some(characters.clone()),
+                teams: None,
+            });
             let score = markers.unwrap_or([0, 0]);
             Fight {
                 started_at: t,
@@ -407,7 +411,8 @@ mod tests {
             [
                 Event::MatchStarted {
                     game: "fighter".into(),
-                    characters: Some([Some("Ryu".into()), Some("Ken".into())])
+                    characters: Some([Some("Ryu".into()), Some("Ken".into())]),
+                    teams: None,
                 },
                 Event::RoundStarted { round: 1 }
             ]

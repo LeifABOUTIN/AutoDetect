@@ -13,6 +13,7 @@ optionally, a bit of game logic.
 
 | Game | Profile | Logic |
 |---|---|---|
+| EA Sports FC (FC 25–27) | `fc`: positions are guesses, to calibrate | kick-off, goals with their minute, final score |
 | Fortnite | `fortnite`: positions are guesses, to calibrate | match, eliminations, damage taken |
 | Street Fighter 6 | `sf6`: measured on one 1080p screenshot | rounds, KO / time out, score, damage, combos |
 | Tekken 8 | `tekken8`: measured on 1080p screenshots | rounds, KO / time out, score, damage, combos |
@@ -84,6 +85,7 @@ colour, a good start for `colors`.
 | `icon` | which character/agent/item a fixed image shows | `icons`: a folder with one reference image per name |
 | `bar` | how full a bar is, 0–100 | `colors` of the filled part; `vertical = true` for upright bars |
 | `flag` | on or off (a lit round marker, a screen's banner) | `colors`; `min_share` of the region in them (default 0.3) |
+| `clock` | a game clock ("67:12"), with OCR; the value is in seconds | |
 
 Number and text fields can also take `colors`: the text is then the pixels
 in those colours, for text that isn't simply lighter or darker than the game
@@ -91,6 +93,10 @@ behind it (Tekken 8's timer). Text fields can take `choices`, the only values
 they can have, such as a roster: OCR output is matched to the closest one,
 so "CHUN-L1" still gives "Chun-Li", and text far from all of them gives
 nothing.
+
+A field can set its own `stable_frames`, the frames in a row that must agree
+before a reading is trusted (the profile's is the default, usually 2). Use 1
+for a clock: it changes every frame.
 
 Any field can have `when = "<earlier field>"`: it is then only read while
 that field has a value (and is on, for a flag). Use a flag on something that
@@ -139,6 +145,22 @@ Fighting games (`hud-stats run --game tekken8 --fps 8`):
 `by` is `ko`, `time` or `unknown` (the end was hidden, e.g. by a cinematic;
 the round markers or the health bars refilling still show who won). Damage is
 in health bar percent; a combo is hits less than a second apart.
+
+EA Sports FC (`hud-stats run --game fc`):
+
+```json
+{"t":3.5,"event":"match_started","game":"fc","teams":["RMA","FCB"]}
+{"t":23.5,"event":"goal","team":"home","name":"RMA","minute":14,"score":[1,0]}
+{"t":91.5,"event":"goal","team":"away","name":"FCB","minute":51,"score":[1,1]}
+{"t":171.0,"event":"match_ended","game":"fc","duration_s":147.5,"teams":["RMA","FCB"],"score":[1,1],"winner":null,"goals":[{"team":"home","minute":14},{"team":"away","minute":51}],"last_clock_s":5400}
+```
+
+The minute is the match minute (14 for 13:20). A goal only counts while the
+clock is on screen too, so replays and cinematics don't add any; a score that
+goes back down for good gives `goal_cancelled` (a goal ruled out). The match
+ends on the full-time screen (no scoreboard for 20 s after 90:00), after 5
+minutes without the scoreboard (the match was left), or when the clock starts
+again from 0:00. Extra time and penalties aren't followed yet.
 
 | Command | What it does |
 |---|---|
@@ -228,7 +250,10 @@ python scripts/make_fighter_frames.py demo --size 1280x720
 hud-stats replay demo/frames --profile demo/profile.toml -v 2>&1 >/dev/null | python scripts/check_readings.py demo/frames/expected.jsonl
 ```
 
-For an observer screen, `make_split_frames.py` puts frames from either script
+`make_football_frames.py profiles/fc.toml fc-frames` does the same for EA
+Sports FC: a whole match with goals, a replay, half time and a misread.
+
+For an observer screen, `make_split_frames.py` puts frames from any of them
 into 2 or 4 views, each a few frames behind the previous one:
 
 ```
